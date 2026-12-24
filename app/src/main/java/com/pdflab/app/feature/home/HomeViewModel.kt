@@ -14,11 +14,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class RecentFileItem(
+    val id: String,
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val filePath: String
+)
+
 data class HomeUiState(
     val searchQuery: String = "",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val favoriteIds: Set<String> = emptySet(),
-    val favoriteTools: List<ToolDefinition> = emptyList()
+    val favoriteTools: List<ToolDefinition> = emptyList(),
+    val recentFiles: List<RecentFileItem> = emptyList()
 )
 
 class HomeViewModel(

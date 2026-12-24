@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PdfLab</string>
-    <string name="home_subtitle">أدوات المستندات والصور والملفات دون إنترنت</string>
+    <string name="home_subtitle">أدوات المستندات والصور والملفات</string>
     <string name="offline_badge">يعمل دون إنترنت 100%</string>
     <string name="search_tools_hint">ابحث عن أداة…</string>
     <string name="favorites_title">المفضلة</string>
+    <string name="recent_files_title">الملفات الأخيرة</string>
     <string name="categories_title">الفئات</string>
     <string name="search_results_title">الأدوات المطابقة</string>
     <string name="no_matching_tools">لا توجد أدوات تطابق بحثك.</string>

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PdfLab</string>
-    <string name="home_subtitle">Offline document, image, and file studio</string>
+    <string name="home_subtitle">Document, image, and file studio</string>
     <string name="offline_badge">100% offline</string>
     <string name="search_tools_hint">Search tools…</string>
     <string name="favorites_title">Favorites</string>
+    <string name="recent_files_title">Recent files</string>
     <string name="categories_title">Categories</string>
     <string name="search_results_title">Matching tools</string>
     <string name="no_matching_tools">No tools match your search.</string>
