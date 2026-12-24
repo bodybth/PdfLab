@@ -145,4 +145,57 @@
     <string name="pdf_scan_filter_enhanced">Enhanced</string>
     <string name="pdf_scan_filter_gray">Grayscale</string>
     <string name="pdf_scan_filter_bw">B&amp;W</string>
+
+    <!-- Phase 3: Image Tools -->
+    <string name="tool_img_convert_title">Convert image</string>
+    <string name="tool_img_convert_desc">Convert between JPG, PNG, and WEBP (supports HEIC input on Android 9+)</string>
+    <string name="tool_img_compress_title">Compress image</string>
+    <string name="tool_img_compress_desc">Reduce image file size with quality and dimension controls</string>
+    <string name="tool_img_resize_title">Resize image</string>
+    <string name="tool_img_resize_desc">Scale by exact dimensions, percentage, or max edge</string>
+    <string name="tool_img_crop_title">Crop image</string>
+    <string name="tool_img_crop_desc">Trim with freeform or preset aspect ratios</string>
+    <string name="tool_img_rotate_title">Rotate &amp; flip</string>
+    <string name="tool_img_rotate_desc">Rotate in 90° steps or mirror horizontally and vertically</string>
+    <string name="tool_img_batch_title">Batch process</string>
+    <string name="tool_img_batch_desc">Convert, resize, compress, and strip EXIF across multiple images</string>
+    <string name="tool_img_strip_exif_title">Remove EXIF</string>
+    <string name="tool_img_strip_exif_desc">Strip GPS location, camera model, and hidden metadata</string>
+    <string name="tool_img_watermark_title">Watermark image</string>
+    <string name="tool_img_watermark_desc">Add Latin/Arabic text or a logo watermark onto a photo</string>
+    <string name="tool_img_collage_title">Collage</string>
+    <string name="tool_img_collage_desc">Combine 2–9 images into a clean grid layout</string>
+    <string name="tool_img_ocr_title">OCR (Extract text)</string>
+    <string name="tool_img_ocr_desc">Recognize English and Arabic text completely offline</string>
+
+    <!-- Image option labels -->
+    <string name="img_quality_label">Quality (%1$d%%)</string>
+    <string name="img_heic_note">HEIC input is supported natively on Android 9 (API 28) and newer.</string>
+    <string name="img_resize_mode_percent">Percent</string>
+    <string name="img_resize_mode_exact">Exact px</string>
+    <string name="img_resize_mode_max">Max edge</string>
+    <string name="img_width_label">Width (px)</string>
+    <string name="img_height_label">Height (px)</string>
+    <string name="img_keep_aspect">Keep aspect ratio</string>
+    <string name="img_percent_label">Scale (%1$d%%)</string>
+    <string name="img_max_edge_label">Max edge (%1$d px)</string>
+    <string name="img_rotate_left">Rotate 90° CCW</string>
+    <string name="img_rotate_right">Rotate 90° CW</string>
+    <string name="img_flip_h">Flip horizontal</string>
+    <string name="img_flip_v">Flip vertical</string>
+    <string name="img_batch_strip_exif">Also strip EXIF metadata</string>
+    <string name="img_batch_resize_toggle">Limit max edge</string>
+    <string name="img_exif_detected">Detected metadata</string>
+    <string name="img_exif_none">No EXIF tags detected — output will still be written cleanly.</string>
+    <string name="img_collage_hint">Pick 2 to 9 images.</string>
+    <string name="img_collage_spacing">Spacing (%1$d px)</string>
+    <string name="img_collage_bg">Background</string>
+    <string name="img_collage_aspect">Aspect ratio</string>
+    <string name="img_crop_free">Free</string>
+    <string name="img_ocr_lang_label">Language</string>
+    <string name="img_ocr_lang_en">English</string>
+    <string name="img_ocr_lang_ar">Arabic</string>
+    <string name="img_ocr_lang_both">English + Arabic</string>
+    <string name="img_ocr_preprocess">Enhance scan contrast before OCR</string>
+    <string name="img_ocr_empty">No text was recognized in this image.</string>
 </resources>

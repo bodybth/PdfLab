@@ -4,8 +4,10 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
+import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Draw
@@ -15,9 +17,14 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Merge
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Reorder
+import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Transform
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.pdflab.app.R
 
@@ -46,6 +53,17 @@ object ToolIds {
     const val PDF_EXTRACT_TEXT = "pdf_extract_text"
     const val PDF_EXTRACT_IMAGES = "pdf_extract_images"
     const val PDF_SCAN = "pdf_scan"
+
+    const val IMG_CONVERT = "img_convert"
+    const val IMG_COMPRESS = "img_compress"
+    const val IMG_RESIZE = "img_resize"
+    const val IMG_CROP = "img_crop"
+    const val IMG_ROTATE = "img_rotate"
+    const val IMG_BATCH = "img_batch"
+    const val IMG_STRIP_EXIF = "img_strip_exif"
+    const val IMG_WATERMARK = "img_watermark"
+    const val IMG_COLLAGE = "img_collage"
+    const val IMG_OCR = "img_ocr"
 }
 
 data class ToolDefinition(
@@ -65,6 +83,7 @@ data class ToolDefinition(
 object ToolCatalog {
 
     val tools: List<ToolDefinition> = listOf(
+        // Phase 2: PDF tools
         ToolDefinition(
             id = ToolIds.PDF_MERGE,
             category = ToolCategory.PDF,
@@ -191,6 +210,99 @@ object ToolCatalog {
             descriptionRes = R.string.tool_pdf_scan_desc,
             keywords = listOf("scan", "camera", "document", "perspective", "pdf", "مسح ضوئي"),
             icon = Icons.Rounded.DocumentScanner,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        // Phase 3: Image tools
+        ToolDefinition(
+            id = ToolIds.IMG_CONVERT,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_convert_title,
+            descriptionRes = R.string.tool_img_convert_desc,
+            keywords = listOf("convert", "jpg", "png", "webp", "heic", "format", "تحويل الصور"),
+            icon = Icons.Rounded.Transform,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMG_COMPRESS,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_compress_title,
+            descriptionRes = R.string.tool_img_compress_desc,
+            keywords = listOf("compress", "shrink", "quality", "image", "ضغط الصورة"),
+            icon = Icons.Rounded.Compress,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMG_RESIZE,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_resize_title,
+            descriptionRes = R.string.tool_img_resize_desc,
+            keywords = listOf("resize", "scale", "dimensions", "width", "height", "تغيير الحجم"),
+            icon = Icons.Rounded.PhotoSizeSelectLarge,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMG_CROP,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_crop_title,
+            descriptionRes = R.string.tool_img_crop_desc,
+            keywords = listOf("crop", "trim", "cut", "aspect", "قص"),
+            icon = Icons.Rounded.Crop,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMG_ROTATE,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_rotate_title,
+            descriptionRes = R.string.tool_img_rotate_desc,
+            keywords = listOf("rotate", "flip", "mirror", "turn", "تدوير", "قلب"),
+            icon = Icons.Rounded.Rotate90DegreesCw,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMG_BATCH,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_batch_title,
+            descriptionRes = R.string.tool_img_batch_desc,
+            keywords = listOf("batch", "bulk", "multiple", "images", "معالجة جماعية"),
+            icon = Icons.Rounded.Tune,
+            acceptedMimeTypes = listOf("image/*"),
+            supportsMultipleInputs = true
+        ),
+        ToolDefinition(
+            id = ToolIds.IMG_STRIP_EXIF,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_strip_exif_title,
+            descriptionRes = R.string.tool_img_strip_exif_desc,
+            keywords = listOf("exif", "metadata", "gps", "privacy", "strip", "إزالة بيانات"),
+            icon = Icons.Rounded.PrivacyTip,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMG_WATERMARK,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_watermark_title,
+            descriptionRes = R.string.tool_img_watermark_desc,
+            keywords = listOf("watermark", "logo", "stamp", "photo", "علامة مائية"),
+            icon = Icons.AutoMirrored.Rounded.BrandingWatermark,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMG_COLLAGE,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_collage_title,
+            descriptionRes = R.string.tool_img_collage_desc,
+            keywords = listOf("collage", "grid", "combine", "photos", "كولاج"),
+            icon = Icons.Rounded.AutoAwesomeMosaic,
+            acceptedMimeTypes = listOf("image/*"),
+            supportsMultipleInputs = true
+        ),
+        ToolDefinition(
+            id = ToolIds.IMG_OCR,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_img_ocr_title,
+            descriptionRes = R.string.tool_img_ocr_desc,
+            keywords = listOf("ocr", "text", "arabic", "english", "scan text", "قراءة النص"),
+            icon = Icons.Rounded.TextFields,
             acceptedMimeTypes = listOf("image/*")
         )
     )

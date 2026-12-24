@@ -145,4 +145,57 @@
     <string name="pdf_scan_filter_enhanced">محسّن</string>
     <string name="pdf_scan_filter_gray">رمادي</string>
     <string name="pdf_scan_filter_bw">أبيض وأسود</string>
+
+    <!-- Phase 3: Image Tools -->
+    <string name="tool_img_convert_title">تحويل الصور</string>
+    <string name="tool_img_convert_desc">التحويل بين JPG وPNG وWEBP (يدعم إدخال HEIC على أندرويد 9+)</string>
+    <string name="tool_img_compress_title">ضغط الصورة</string>
+    <string name="tool_img_compress_desc">تقليل حجم الصورة مع التحكم بالجودة والأبعاد</string>
+    <string name="tool_img_resize_title">تغيير الحجم</string>
+    <string name="tool_img_resize_desc">تغيير الأبعاد بالبكسل أو النسبة المئوية أو الحد الأقصى</string>
+    <string name="tool_img_crop_title">قص الصورة</string>
+    <string name="tool_img_crop_desc">قص حر أو وفق نسب أبعاد جاهزة</string>
+    <string name="tool_img_rotate_title">تدوير وقلب</string>
+    <string name="tool_img_rotate_desc">تدوير 90° أو قلب أفقي وعمودي</string>
+    <string name="tool_img_batch_title">معالجة جماعية</string>
+    <string name="tool_img_batch_desc">تحويل وضغط وتغيير حجم وإزالة EXIF لعدة صور دفعة واحدة</string>
+    <string name="tool_img_strip_exif_title">إزالة بيانات EXIF</string>
+    <string name="tool_img_strip_exif_desc">حذف الموقع الجغرافي ونوع الكاميرا والبيانات المخفية</string>
+    <string name="tool_img_watermark_title">علامة مائية للصورة</string>
+    <string name="tool_img_watermark_desc">إضافة نص عربي أو إنجليزي أو شعار على الصورة</string>
+    <string name="tool_img_collage_title">كولاج</string>
+    <string name="tool_img_collage_desc">دمج 2 إلى 9 صور في شبكة مرتبة</string>
+    <string name="tool_img_ocr_title">قراءة النص (OCR)</string>
+    <string name="tool_img_ocr_desc">استخراج النص الإنجليزي والعربي دون إنترنت بالكامل</string>
+
+    <!-- Image option labels -->
+    <string name="img_quality_label">الجودة (%1$d%%)</string>
+    <string name="img_heic_note">يدعم إدخال صور HEIC تلقائياً على أندرويد 9 (API 28) وما أحدث.</string>
+    <string name="img_resize_mode_percent">نسبة مئوية</string>
+    <string name="img_resize_mode_exact">أبعاد دقيقة</string>
+    <string name="img_resize_mode_max">أقصى ضلع</string>
+    <string name="img_width_label">العرض (بكسل)</string>
+    <string name="img_height_label">الارتفاع (بكسل)</string>
+    <string name="img_keep_aspect">الحفاظ على نسبة الأبعاد</string>
+    <string name="img_percent_label">المقياس (%1$d%%)</string>
+    <string name="img_max_edge_label">أقصى ضلع (%1$d بكسل)</string>
+    <string name="img_rotate_left">تدوير 90° يسار</string>
+    <string name="img_rotate_right">تدوير 90° يمين</string>
+    <string name="img_flip_h">قلب أفقي</string>
+    <string name="img_flip_v">قلب عمودي</string>
+    <string name="img_batch_strip_exif">إزالة بيانات EXIF أيضاً</string>
+    <string name="img_batch_resize_toggle">تحديد أقصى ضلع</string>
+    <string name="img_exif_detected">البيانات المكتشفة</string>
+    <string name="img_exif_none">لم يتم العثور على بيانات EXIF — سيتم الحفظ بشكل نظيف.</string>
+    <string name="img_collage_hint">اختر من 2 إلى 9 صور.</string>
+    <string name="img_collage_spacing">التباعد (%1$d بكسل)</string>
+    <string name="img_collage_bg">الخلفية</string>
+    <string name="img_collage_aspect">نسبة الأبعاد</string>
+    <string name="img_crop_free">حر</string>
+    <string name="img_ocr_lang_label">اللغة</string>
+    <string name="img_ocr_lang_en">الإنجليزية</string>
+    <string name="img_ocr_lang_ar">العربية</string>
+    <string name="img_ocr_lang_both">الإنجليزية + العربية</string>
+    <string name="img_ocr_preprocess">تحسين التباين قبل قراءة النص</string>
+    <string name="img_ocr_empty">لم يتم التعرف على نص في هذه الصورة.</string>
 </resources>

@@ -94,6 +94,7 @@ dependencies {
     }
     implementation(libs.bcprov)
     implementation(libs.bcpkix)
+    implementation(libs.tesseract4android)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -19,6 +19,7 @@ import com.pdflab.app.feature.catalog.ToolIds
 import com.pdflab.app.feature.category.CategoryScreen
 import com.pdflab.app.feature.home.HomeScreen
 import com.pdflab.app.feature.home.HomeViewModel
+import com.pdflab.app.feature.image.ImageToolScreen
 import com.pdflab.app.feature.pdf.PdfOrganizeScreen
 import com.pdflab.app.feature.pdf.PdfScanScreen
 import com.pdflab.app.feature.pdf.PdfSignScreen
@@ -88,8 +89,8 @@ fun PdfLabNavHost(container: AppContainer) {
             val toggleFav = { homeViewModel.onToggleFavorite(tool.id) }
             val onBack: () -> Unit = { navController.popBackStack() }
 
-            when (tool.id) {
-                ToolIds.PDF_ORGANIZE -> PdfOrganizeScreen(
+            when {
+                tool.category == ToolCategory.IMAGE -> ImageToolScreen(
                     tool = tool,
                     container = container,
                     isFavorite = isFav,
@@ -97,7 +98,7 @@ fun PdfLabNavHost(container: AppContainer) {
                     onBack = onBack
                 )
 
-                ToolIds.PDF_SIGN -> PdfSignScreen(
+                tool.id == ToolIds.PDF_ORGANIZE -> PdfOrganizeScreen(
                     tool = tool,
                     container = container,
                     isFavorite = isFav,
@@ -105,7 +106,15 @@ fun PdfLabNavHost(container: AppContainer) {
                     onBack = onBack
                 )
 
-                ToolIds.PDF_SCAN -> PdfScanScreen(
+                tool.id == ToolIds.PDF_SIGN -> PdfSignScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
+                tool.id == ToolIds.PDF_SCAN -> PdfScanScreen(
                     tool = tool,
                     container = container,
                     isFavorite = isFav,
