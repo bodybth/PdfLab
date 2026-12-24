@@ -99,6 +99,7 @@ fun ToolFlowScaffold(
     onBack: () -> Unit,
     onCancelRun: () -> Unit,
     onOpenResult: (ToolOutput) -> Unit,
+    onOpenExternal: ((ToolOutput) -> Unit)? = null,
     onShareResult: (ToolOutput) -> Unit,
     onSaveResult: (ToolOutput) -> Unit,
     onRunAgain: () -> Unit,
@@ -220,6 +221,7 @@ fun ToolFlowScaffold(
                                 ResultCard(
                                     output = current.output,
                                     onOpen = { onOpenResult(current.output) },
+                                    onOpenExternal = onOpenExternal?.let { ext -> { ext(current.output) } },
                                     onShare = { onShareResult(current.output) },
                                     onSave = { onSaveResult(current.output) },
                                     onCopyText = { text ->
@@ -335,11 +337,15 @@ private fun RunningCard(
 private fun ResultCard(
     output: ToolOutput,
     onOpen: () -> Unit,
+    onOpenExternal: (() -> Unit)?,
     onShare: () -> Unit,
     onSave: () -> Unit,
     onCopyText: (String) -> Unit,
     onRunAgain: () -> Unit
 ) {
+    val isPdfWithPreview = onOpenExternal != null &&
+        output.mimeType.equals("application/pdf", ignoreCase = true)
+
     CalmCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -417,7 +423,7 @@ private fun ResultCard(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.action_open))
+                Text(stringResource(if (isPdfWithPreview) R.string.action_open_preview else R.string.action_open))
             }
             OutlinedButton(
                 onClick = onShare,
@@ -428,7 +434,16 @@ private fun ResultCard(
                 Text(stringResource(R.string.action_share))
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        if (isPdfWithPreview) {
+            Spacer(modifier = Modifier.height(4.dp))
+            TextButton(
+                onClick = { onOpenExternal?.invoke() },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Text(stringResource(R.string.action_open_external))
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
         TextButton(
             onClick = onRunAgain,
             modifier = Modifier.align(Alignment.CenterHorizontally)

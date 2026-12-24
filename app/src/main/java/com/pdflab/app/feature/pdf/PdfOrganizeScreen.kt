@@ -141,7 +141,8 @@ fun PdfOrganizeScreen(
     container: AppContainer,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenPdfInViewer: ((File, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -336,7 +337,7 @@ fun PdfOrganizeScreen(
                 )
             }
         }.onFailure { err ->
-            vm.setError(err.message ?: context.getString(R.string.error_generic))
+            vm.setError(PdfCoreEngine.friendlyErrorMessage(context, err))
         }
         loadingDoc = false
     }
@@ -349,6 +350,15 @@ fun PdfOrganizeScreen(
         onBack = onBack,
         onCancelRun = vm::cancelRunning,
         onOpenResult = { output ->
+            if (output.mimeType.equals("application/pdf", ignoreCase = true) && onOpenPdfInViewer != null) {
+                onOpenPdfInViewer(output.file, output.displayName)
+            } else if (!FileExportHelper.openFile(context, output.file, output.mimeType)) {
+                scope.launch {
+                    snackbarHostState.showSnackbar(context.getString(R.string.status_no_app_to_open))
+                }
+            }
+        },
+        onOpenExternal = { output ->
             if (!FileExportHelper.openFile(context, output.file, output.mimeType)) {
                 scope.launch {
                     snackbarHostState.showSnackbar(context.getString(R.string.status_no_app_to_open))

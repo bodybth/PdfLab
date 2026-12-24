@@ -121,4 +121,31 @@ class ShareIntentRouterTest {
         val zipShare = ShareIntentRouter.parseIntent(zipIntent, resolver)!!
         assertTrue(ToolIds.CONV_ZIP_EXTRACT in ShareIntentRouter.matchingTools(zipShare).map { it.id })
     }
+
+    @Test
+    fun actionViewSinglePdfOpensDirectlyInBuiltInViewerWhileActionSendShowsTools() {
+        val uri = Uri.parse("content://example.provider/docs/manual.pdf")
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/pdf")
+        }
+        val viewShare = ShareIntentRouter.parseIntent(viewIntent, resolver)!!
+        assertTrue(viewShare.isActionView)
+        assertTrue(ShareIntentRouter.shouldOpenDirectlyInPdfViewer(viewShare))
+
+        // ACTION_SEND for a single PDF should still show the tool picker sheet
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+        }
+        val sendShare = ShareIntentRouter.parseIntent(sendIntent, resolver)!!
+        assertFalse(sendShare.isActionView)
+        assertFalse(ShareIntentRouter.shouldOpenDirectlyInPdfViewer(sendShare))
+
+        // ACTION_VIEW for an image should NOT jump to PDF viewer
+        val imgViewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse("content://example.provider/img/photo.jpg"), "image/jpeg")
+        }
+        val imgShare = ShareIntentRouter.parseIntent(imgViewIntent, resolver)!!
+        assertFalse(ShareIntentRouter.shouldOpenDirectlyInPdfViewer(imgShare))
+    }
 }

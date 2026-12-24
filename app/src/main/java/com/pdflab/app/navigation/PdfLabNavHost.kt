@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import androidx.navigation.navArgument
 import com.pdflab.app.R
 import com.pdflab.app.core.AppContainer
 import com.pdflab.app.core.IncomingShare
+import com.pdflab.app.core.PdfViewerTarget
 import com.pdflab.app.core.ShareIntentRouter
 import com.pdflab.app.feature.catalog.ToolCatalog
 import com.pdflab.app.feature.catalog.ToolCategory
@@ -49,12 +51,15 @@ import com.pdflab.app.feature.pdf.PdfScanScreen
 import com.pdflab.app.feature.pdf.PdfSignScreen
 import com.pdflab.app.feature.pdf.PdfStandardToolScreen
 import com.pdflab.app.feature.qr.QrToolScreen
+import com.pdflab.app.feature.viewer.PdfViewerScreen
 import com.pdflab.app.ui.theme.PdfLabSpacing
+import java.io.File
 
 object Routes {
     const val HOME = "home"
     const val CATEGORY = "category/{category}"
     const val TOOL = "tool/{toolId}"
+    const val PDF_VIEWER = "pdf_viewer"
     fun category(cat: ToolCategory) = "category/${cat.name}"
     fun tool(toolId: String) = "tool/$toolId"
 }
@@ -67,6 +72,26 @@ fun PdfLabNavHost(container: AppContainer) {
     )
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val incomingShare by container.incomingShare.collectAsStateWithLifecycle()
+    val viewerTarget by container.viewerTarget.collectAsStateWithLifecycle()
+
+    fun openPdfInViewer(target: PdfViewerTarget) {
+        container.openInPdfViewer(target)
+        navController.navigate(Routes.PDF_VIEWER)
+    }
+
+    // Opening a single PDF via ACTION_VIEW jumps directly into the built-in PDF viewer
+    LaunchedEffect(incomingShare) {
+        val share = incomingShare ?: return@LaunchedEffect
+        if (ShareIntentRouter.shouldOpenDirectlyInPdfViewer(share)) {
+            container.clearIncomingShare()
+            openPdfInViewer(
+                PdfViewerTarget(
+                    uri = share.uris.first(),
+                    displayName = share.displayNames.firstOrNull().orEmpty().ifBlank { "document.pdf" }
+                )
+            )
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -86,8 +111,28 @@ fun PdfLabNavHost(container: AppContainer) {
                     navController.navigate(Routes.tool(tool.id))
                 },
                 onToggleFavorite = homeViewModel::onToggleFavorite,
+                onOpenPdfInViewer = { recent ->
+                    openPdfInViewer(
+                        PdfViewerTarget(
+                            filePath = recent.filePath,
+                            displayName = recent.displayName
+                        )
+                    )
+                },
                 onRemoveRecent = homeViewModel::onRemoveRecent,
                 onClearRecents = homeViewModel::onClearRecents
+            )
+        }
+
+        composable(Routes.PDF_VIEWER) {
+            val activeTarget = viewerTarget ?: return@composable
+            PdfViewerScreen(
+                target = activeTarget,
+                container = container,
+                onBack = { navController.popBackStack() },
+                onHandoffToTool = { toolId ->
+                    navController.navigate(Routes.tool(toolId))
+                }
             )
         }
 
@@ -117,6 +162,9 @@ fun PdfLabNavHost(container: AppContainer) {
             val isFav = tool.id in homeState.favoriteIds
             val toggleFav = { homeViewModel.onToggleFavorite(tool.id) }
             val onBack: () -> Unit = { navController.popBackStack() }
+            val openResultPdf: (File, String) -> Unit = { file, name ->
+                openPdfInViewer(PdfViewerTarget(filePath = file.absolutePath, displayName = name))
+            }
 
             when {
                 tool.id == ToolIds.QR_GENERATE || tool.id == ToolIds.QR_SCAN -> QrToolScreen(
@@ -140,7 +188,8 @@ fun PdfLabNavHost(container: AppContainer) {
                     container = container,
                     isFavorite = isFav,
                     onToggleFavorite = toggleFav,
-                    onBack = onBack
+                    onBack = onBack,
+                    onOpenPdfInViewer = openResultPdf
                 )
 
                 tool.id == ToolIds.PDF_ORGANIZE -> PdfOrganizeScreen(
@@ -148,7 +197,8 @@ fun PdfLabNavHost(container: AppContainer) {
                     container = container,
                     isFavorite = isFav,
                     onToggleFavorite = toggleFav,
-                    onBack = onBack
+                    onBack = onBack,
+                    onOpenPdfInViewer = openResultPdf
                 )
 
                 tool.id == ToolIds.PDF_SIGN -> PdfSignScreen(
@@ -156,7 +206,8 @@ fun PdfLabNavHost(container: AppContainer) {
                     container = container,
                     isFavorite = isFav,
                     onToggleFavorite = toggleFav,
-                    onBack = onBack
+                    onBack = onBack,
+                    onOpenPdfInViewer = openResultPdf
                 )
 
                 tool.id == ToolIds.PDF_SCAN -> PdfScanScreen(
@@ -164,7 +215,8 @@ fun PdfLabNavHost(container: AppContainer) {
                     container = container,
                     isFavorite = isFav,
                     onToggleFavorite = toggleFav,
-                    onBack = onBack
+                    onBack = onBack,
+                    onOpenPdfInViewer = openResultPdf
                 )
 
                 else -> PdfStandardToolScreen(
@@ -172,13 +224,14 @@ fun PdfLabNavHost(container: AppContainer) {
                     container = container,
                     isFavorite = isFav,
                     onToggleFavorite = toggleFav,
-                    onBack = onBack
+                    onBack = onBack,
+                    onOpenPdfInViewer = openResultPdf
                 )
             }
         }
     }
 
-    incomingShare?.let { share ->
+    incomingShare?.takeIf { !ShareIntentRouter.shouldOpenDirectlyInPdfViewer(it) }?.let { share ->
         IncomingShareSheet(
             share = share,
             favoriteIds = homeState.favoriteIds,

@@ -360,4 +360,16 @@ class PdfVisualAndScanEngineTest {
             cache.close()
         }
     }
+
+    @Test
+    fun thumbnailCacheEnforcesSafeMemoryDimensionsForHugePages() {
+        val (w, h) = PdfThumbnailCache.computeSafeDimensions(
+            pageWidth = 8000,
+            pageHeight = 16000,
+            requestedWidth = 3000
+        )
+        assertTrue(w <= PdfThumbnailCache.MAX_RENDER_WIDTH)
+        assertTrue(h <= PdfThumbnailCache.MAX_RENDER_HEIGHT)
+        assertTrue(w.toLong() * h.toLong() <= PdfThumbnailCache.MAX_BITMAP_PIXELS + 4096L)
+    }
 }

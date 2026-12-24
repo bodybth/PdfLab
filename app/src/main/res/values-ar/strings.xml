@@ -313,4 +313,28 @@
     <string name="pdf_organize_img_badge">صورة</string>
     <string name="pdf_organize_zoom_cd">معاينة الصفحة كاملة</string>
     <string name="pdf_organize_rotate_ccw_cd">تدوير 90° عكس عقارب الساعة</string>
+
+    <!-- Phase 6A: Built-in PDF Viewer & Hardened PDF Error Messages -->
+    <string name="action_open_preview">فتح / معاينة</string>
+    <string name="action_open_external">فتح في تطبيق خارجي</string>
+    <string name="pdf_error_encrypted">هذا الملف محمي بكلمة مرور. قم بفك حمايته أولاً باستخدام أداة إزالة كلمة المرور.</string>
+    <string name="pdf_error_corrupted">تعذّر فتح ملف PDF. قد يكون الملف تالفاً أو غير مدعوم.</string>
+    <string name="pdf_error_empty">لا يحتوي ملف PDF هذا على صفحات قابلة للقراءة.</string>
+    <string name="viewer_title_fallback">قارئ PDF</string>
+    <string name="viewer_loading">جارٍ فتح المستند…</string>
+    <string name="viewer_search_cd">البحث داخل PDF</string>
+    <string name="viewer_search_hint">ابحث في النص العربي أو الإنجليزي…</string>
+    <string name="viewer_search_no_matches">لا توجد نتائج</string>
+    <string name="viewer_search_prev_cd">النتيجة السابقة</string>
+    <string name="viewer_search_next_cd">النتيجة التالية</string>
+    <string name="viewer_night_mode_cd">تبديل وضع القراءة الليلي</string>
+    <string name="viewer_keep_screen_on_cd">تبديل إبقاء الشاشة قيد التشغيل</string>
+    <string name="viewer_page_counter">%1$d / %2$d</string>
+    <string name="viewer_reset_zoom">إعادة تعيين</string>
+    <string name="viewer_unlock_shortcut">فك حماية PDF بكلمة مرور</string>
+    <string name="viewer_handoff_organize">تنظيم</string>
+    <string name="viewer_handoff_compress">ضغط</string>
+    <string name="viewer_handoff_sign">توقيع</string>
+    <string name="viewer_handoff_split">تقسيم</string>
+    <string name="viewer_handoff_extract_text">استخراج النص</string>
 </resources>

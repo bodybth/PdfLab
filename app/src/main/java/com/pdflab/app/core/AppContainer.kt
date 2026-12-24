@@ -7,6 +7,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 
+data class PdfViewerTarget(
+    val uri: Uri? = null,
+    val filePath: String? = null,
+    val displayName: String = "document.pdf",
+    val requestId: Long = System.nanoTime()
+)
+
 /**
  * Simple manual dependency container to avoid unnecessary DI framework boilerplate.
  */
@@ -19,6 +26,9 @@ class AppContainer(context: Context) {
     private val _incomingShare = MutableStateFlow<IncomingShare?>(null)
     val incomingShare: StateFlow<IncomingShare?> = _incomingShare.asStateFlow()
 
+    private val _viewerTarget = MutableStateFlow<PdfViewerTarget?>(null)
+    val viewerTarget: StateFlow<PdfViewerTarget?> = _viewerTarget.asStateFlow()
+
     @Volatile
     private var pendingToolInput: Pair<String, List<Uri>>? = null
 
@@ -28,6 +38,10 @@ class AppContainer(context: Context) {
 
     fun clearIncomingShare() {
         _incomingShare.value = null
+    }
+
+    fun openInPdfViewer(target: PdfViewerTarget) {
+        _viewerTarget.value = target
     }
 
     fun stagePendingToolInput(toolId: String, uris: List<Uri>) {

@@ -6,6 +6,7 @@ import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
@@ -18,8 +19,27 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+
+enum class PdfErrorKind {
+    ENCRYPTED,
+    CORRUPTED,
+    EMPTY
+}
+
+class PdfDocumentError(
+    val kind: PdfErrorKind,
+    message: String,
+    cause: Throwable? = null
+) : IllegalArgumentException(message, cause)
+
+data class PdfSearchMatch(
+    val pageIndex: Int,
+    val matchCount: Int,
+    val snippet: String
+)
 
 data class PageEditSpec(
     val originalIndex: Int,
@@ -70,11 +90,33 @@ object PdfCoreEngine {
 
     private fun tempMemory(): MemoryUsageSetting = MemoryUsageSetting.setupTempFileOnly()
 
-    fun getPageCount(pdfFile: File, password: String = ""): Int {
-        PDDocument.load(pdfFile, password, tempMemory()).use { doc ->
-            return doc.numberOfPages
+    /**
+     * Safely validates a PDF file and returns its page count, classifying encrypted,
+     * zero-page, and corrupted/unreadable documents with [PdfDocumentError].
+     */
+    fun inspectPdf(pdfFile: File, password: String = ""): Int {
+        if (!pdfFile.isFile || pdfFile.length() == 0L) {
+            throw PdfDocumentError(PdfErrorKind.CORRUPTED, "File is empty or unreadable")
+        }
+        return try {
+            PDDocument.load(pdfFile, password, tempMemory()).use { doc ->
+                val count = doc.numberOfPages
+                if (count <= 0) {
+                    throw PdfDocumentError(PdfErrorKind.EMPTY, "PDF contains no pages")
+                }
+                count
+            }
+        } catch (e: PdfDocumentError) {
+            throw e
+        } catch (e: InvalidPasswordException) {
+            throw PdfDocumentError(PdfErrorKind.ENCRYPTED, "PDF is password-protected", e)
+        } catch (t: Throwable) {
+            throw PdfDocumentError(PdfErrorKind.CORRUPTED, "PDF is corrupted or unsupported", t)
         }
     }
+
+    fun getPageCount(pdfFile: File, password: String = ""): Int =
+        inspectPdf(pdfFile, password)
 
     /**
      * Parses human-friendly 1-based range strings like "1-3, 5, 8-10" into 0-based page indices.
@@ -476,6 +518,116 @@ object PdfCoreEngine {
         zipFiles(extracted, outputZip)
         onProgress(1f)
         return ExtractImagesResult(extracted.size, outputZip, "application/zip")
+    }
+
+    /**
+     * Extracts text page-by-page for offline in-app PDF Reader search.
+     * Supports cooperative cancellation and classifies encrypted/corrupted/empty PDFs.
+     */
+    suspend fun extractPagesText(
+        input: File,
+        password: String = "",
+        onProgress: (Float) -> Unit = {}
+    ): List<String> {
+        if (!input.isFile || input.length() == 0L) {
+            throw PdfDocumentError(PdfErrorKind.CORRUPTED, "File is empty or unreadable")
+        }
+        return try {
+            PDDocument.load(input, password, tempMemory()).use { doc ->
+                val total = doc.numberOfPages
+                if (total <= 0) {
+                    throw PdfDocumentError(PdfErrorKind.EMPTY, "PDF contains no pages")
+                }
+                val stripper = PDFTextStripper()
+                val result = ArrayList<String>(total)
+                for (pageNum in 1..total) {
+                    currentCoroutineContext().ensureActive()
+                    stripper.startPage = pageNum
+                    stripper.endPage = pageNum
+                    val text = runCatching { stripper.getText(doc) }.getOrDefault("")
+                    result += text
+                    onProgress(pageNum.toFloat() / total.toFloat())
+                }
+                result
+            }
+        } catch (e: PdfDocumentError) {
+            throw e
+        } catch (e: InvalidPasswordException) {
+            throw PdfDocumentError(PdfErrorKind.ENCRYPTED, "PDF is password-protected", e)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            throw PdfDocumentError(PdfErrorKind.CORRUPTED, "PDF is corrupted or unsupported", t)
+        }
+    }
+
+    /**
+     * Normalizes English (case-insensitive) and Arabic text (strips optional Tashkeel diacritics
+     * and normalizes Alef / Alef Maksura / Teh Marbuta forms) for natural offline search.
+     */
+    fun normalizeForSearch(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                in '\u064B'..'\u065F', '\u0670', '\u0640' -> continue // Tashkeel & Tatweel
+                '\u0622', '\u0623', '\u0625' -> sb.append('\u0627') // آ أ إ -> ا
+                '\u0649' -> sb.append('\u064A') // ى -> ي
+                '\u0629' -> sb.append('\u0647') // ة -> ه
+                else -> sb.append(ch.lowercaseChar())
+            }
+        }
+        return sb.toString().lowercase(Locale.ROOT)
+    }
+
+    fun searchPagesText(pagesText: List<String>, query: String): List<PdfSearchMatch> {
+        val needle = normalizeForSearch(query.trim())
+        if (needle.isEmpty()) return emptyList()
+
+        val matches = mutableListOf<PdfSearchMatch>()
+        pagesText.forEachIndexed { pageIdx, rawText ->
+            if (rawText.isBlank()) return@forEachIndexed
+            val normalized = normalizeForSearch(rawText)
+            var count = 0
+            var searchFrom = 0
+            var firstHit = -1
+            while (true) {
+                val found = normalized.indexOf(needle, startIndex = searchFrom)
+                if (found < 0) break
+                if (firstHit < 0) firstHit = found
+                count++
+                searchFrom = found + needle.length
+            }
+            if (count > 0) {
+                val compact = rawText.replace(Regex("\\s+"), " ").trim()
+                val snippetStart = (firstHit - 24).coerceIn(0, compact.length)
+                val snippetEnd = (firstHit + needle.length + 48).coerceIn(snippetStart, compact.length)
+                val snippet = compact.substring(snippetStart, snippetEnd).trim()
+                matches += PdfSearchMatch(
+                    pageIndex = pageIdx,
+                    matchCount = count,
+                    snippet = snippet
+                )
+            }
+        }
+        return matches
+    }
+
+    fun friendlyErrorMessage(context: android.content.Context, throwable: Throwable): String {
+        val err = (throwable as? PdfDocumentError)
+            ?: (throwable.cause as? PdfDocumentError)
+        return when {
+            err?.kind == PdfErrorKind.ENCRYPTED || throwable is InvalidPasswordException ->
+                context.getString(com.pdflab.app.R.string.pdf_error_encrypted)
+
+            err?.kind == PdfErrorKind.EMPTY ->
+                context.getString(com.pdflab.app.R.string.pdf_error_empty)
+
+            err?.kind == PdfErrorKind.CORRUPTED ->
+                context.getString(com.pdflab.app.R.string.pdf_error_corrupted)
+
+            else -> throwable.message?.takeIf { it.isNotBlank() }
+                ?: context.getString(com.pdflab.app.R.string.error_generic)
+        }
     }
 
     internal suspend fun zipFiles(files: List<File>, outputZip: File) {

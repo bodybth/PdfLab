@@ -92,4 +92,23 @@ class WorkWorkspaceTest {
         job.join()
         assertTrue(cancelled)
     }
+
+    @Test
+    fun cancelledLongJobImmediatelyCleansUpWorkingDirectory() {
+        val workspace = WorkWorkspace(File(tempFolder.root, "work"))
+        val jobDir = workspace.createJobDir("pdf_compress")
+        val tempArtifact = File(jobDir, "partial.tmp").apply { writeText("partial-bytes") }
+        assertTrue(jobDir.exists() && tempArtifact.exists())
+
+        val token = LongJobRegistry.register(
+            task = { _ -> LongJobResult(tempArtifact.absolutePath, "out.pdf", "application/pdf") },
+            jobDir = jobDir,
+            workspace = workspace
+        )
+
+        LongJobRegistry.cancelAndCleanup(token)
+
+        assertFalse("Job directory must be deleted immediately on cancel", jobDir.exists())
+        assertFalse(tempArtifact.exists())
+    }
 }

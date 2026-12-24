@@ -111,7 +111,11 @@ class ToolFlowViewModel(
         currentJobDir = jobDir
         _flowState.value = ToolFlowState.Running(0f, "")
 
-        val (workId, events) = LongJobWorker.enqueue(container.appContext) { onProgress ->
+        val (workId, events) = LongJobWorker.enqueue(
+            context = container.appContext,
+            jobDir = jobDir,
+            workspace = container.workspace
+        ) { onProgress ->
             task(jobDir, onProgress)
         }
         activeWorkId = workId

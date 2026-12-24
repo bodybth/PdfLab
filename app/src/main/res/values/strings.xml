@@ -313,4 +313,28 @@
     <string name="pdf_organize_img_badge">Image</string>
     <string name="pdf_organize_zoom_cd">Inspect full page</string>
     <string name="pdf_organize_rotate_ccw_cd">Rotate 90° counter-clockwise</string>
+
+    <!-- Phase 6A: Built-in PDF Viewer & Hardened PDF Error Messages -->
+    <string name="action_open_preview">Open / Preview</string>
+    <string name="action_open_external">Open in external app</string>
+    <string name="pdf_error_encrypted">This PDF is password-protected. Unlock it first using Remove password.</string>
+    <string name="pdf_error_corrupted">Unable to open this PDF. The file may be corrupted or unsupported.</string>
+    <string name="pdf_error_empty">This PDF has no readable pages.</string>
+    <string name="viewer_title_fallback">PDF Reader</string>
+    <string name="viewer_loading">Opening document…</string>
+    <string name="viewer_search_cd">Search in PDF</string>
+    <string name="viewer_search_hint">Search English or Arabic text…</string>
+    <string name="viewer_search_no_matches">No matches</string>
+    <string name="viewer_search_prev_cd">Previous match</string>
+    <string name="viewer_search_next_cd">Next match</string>
+    <string name="viewer_night_mode_cd">Toggle night reading mode</string>
+    <string name="viewer_keep_screen_on_cd">Toggle keep screen on</string>
+    <string name="viewer_page_counter">%1$d / %2$d</string>
+    <string name="viewer_reset_zoom">Reset</string>
+    <string name="viewer_unlock_shortcut">Unlock PDF with password</string>
+    <string name="viewer_handoff_organize">Organize</string>
+    <string name="viewer_handoff_compress">Compress</string>
+    <string name="viewer_handoff_sign">Sign</string>
+    <string name="viewer_handoff_split">Split</string>
+    <string name="viewer_handoff_extract_text">Extract text</string>
 </resources>

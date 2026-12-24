@@ -11,7 +11,8 @@ import com.pdflab.app.feature.catalog.ToolIds
 data class IncomingShare(
     val uris: List<Uri>,
     val mimeType: String,
-    val displayNames: List<String>
+    val displayNames: List<String>,
+    val isActionView: Boolean = false
 )
 
 /**
@@ -41,8 +42,18 @@ object ShareIntentRouter {
         return IncomingShare(
             uris = uris,
             mimeType = resolvedMime,
-            displayNames = names
+            displayNames = names,
+            isActionView = intent.action == Intent.ACTION_VIEW
         )
+    }
+
+    /**
+     * Opening a single PDF via ACTION_VIEW opens it directly in the built-in PdfViewerScreen.
+     */
+    fun shouldOpenDirectlyInPdfViewer(share: IncomingShare): Boolean {
+        return share.isActionView &&
+            share.uris.size == 1 &&
+            share.mimeType.equals("application/pdf", ignoreCase = true)
     }
 
     fun matchingTools(

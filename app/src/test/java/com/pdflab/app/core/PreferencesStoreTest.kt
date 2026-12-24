@@ -34,4 +34,35 @@ class PreferencesStoreTest {
         store.toggleFavorite("pdf_merge")
         assertTrue(store.favoriteToolIds.first().isEmpty())
     }
+
+    @Test
+    fun lastReadPagePersistenceAndViewerTogglesRoundTrip() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(tempFolder.root, "viewer_prefs.preferences_pb") }
+        )
+        val store = PreferencesStore(dataStore)
+
+        val keyA = PreferencesStore.documentKeyFor("content://docs/report_a.pdf")
+        val keyB = PreferencesStore.documentKeyFor("content://docs/report_b.pdf")
+
+        assertEquals(0, store.getLastReadPage(keyA))
+        store.saveLastReadPage(keyA, 14)
+        store.saveLastReadPage(keyB, 3)
+
+        assertEquals(14, store.getLastReadPage(keyA))
+        assertEquals(3, store.getLastReadPage(keyB))
+
+        // Updating page overwrites cleanly
+        store.saveLastReadPage(keyA, 22)
+        assertEquals(22, store.getLastReadPage(keyA))
+
+        // Viewer toggles persist
+        assertEquals(false, store.viewerNightMode.first())
+        assertEquals(false, store.viewerKeepScreenOn.first())
+        store.setViewerNightMode(true)
+        store.setViewerKeepScreenOn(true)
+        assertEquals(true, store.viewerNightMode.first())
+        assertEquals(true, store.viewerKeepScreenOn.first())
+    }
 }

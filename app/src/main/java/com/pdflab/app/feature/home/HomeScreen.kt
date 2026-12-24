@@ -66,6 +66,7 @@ fun HomeScreen(
     onOpenCategory: (ToolCategory) -> Unit,
     onOpenTool: (ToolDefinition) -> Unit,
     onToggleFavorite: (String) -> Unit,
+    onOpenPdfInViewer: (RecentFileItem) -> Unit = {},
     onRemoveRecent: (String) -> Unit = {},
     onClearRecents: () -> Unit = {}
 ) {
@@ -162,7 +163,13 @@ fun HomeScreen(
                                     onClick = {
                                         val file = File(recent.filePath)
                                         if (file.exists()) {
-                                            FileExportHelper.openFile(context, file, recent.mimeType)
+                                            val isPdf = recent.mimeType.equals("application/pdf", ignoreCase = true) ||
+                                                recent.displayName.endsWith(".pdf", ignoreCase = true)
+                                            if (isPdf) {
+                                                onOpenPdfInViewer(recent)
+                                            } else {
+                                                FileExportHelper.openFile(context, file, recent.mimeType)
+                                            }
                                         }
                                     },
                                     onShare = {

@@ -30,8 +30,10 @@ class WorkWorkspace(private val rootDir: File) {
 
     fun cleanupJobDir(jobDir: File?) {
         if (jobDir == null) return
-        if (jobDir.canonicalPath.startsWith(rootDir.canonicalPath)) {
-            jobDir.deleteRecursively()
+        runCatching {
+            if (jobDir.canonicalPath.startsWith(rootDir.canonicalPath)) {
+                jobDir.deleteRecursively()
+            }
         }
     }
 
@@ -80,12 +82,17 @@ class WorkWorkspace(private val rootDir: File) {
         val displayName = sanitizeFileName(queryDisplayName(resolver, uri) ?: fallbackName)
         val target = uniqueFile(jobDir, displayName)
         val expectedSize = queryFileSize(resolver, uri)
-        resolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output ->
-                copyStreamCancellable(input, output, expectedSize, onProgress)
-            }
-        } ?: error("Unable to open selected file")
-        return target
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output ->
+                    copyStreamCancellable(input, output, expectedSize, onProgress)
+                }
+            } ?: error("Unable to open selected file")
+            return target
+        } catch (t: Throwable) {
+            runCatching { target.delete() }
+            throw t
+        }
     }
 
     suspend fun exportFileToUri(

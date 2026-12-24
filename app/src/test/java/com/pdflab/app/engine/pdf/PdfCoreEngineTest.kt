@@ -296,4 +296,67 @@ class PdfCoreEngineTest {
             assertEquals(2, zip.size())
         }
     }
+
+    @Test
+    fun viewerSearchSupportsEnglishCaseInsensitiveAndArabicNormalization() = runTest {
+        val pdf = createSampleTextPdf(
+            "searchable_en.pdf",
+            listOf(
+                "Introduction to Offline PDF Lab",
+                "Offline tools keep your offline files private",
+                "Final Summary Page"
+            )
+        )
+        val extractedPages = PdfCoreEngine.extractPagesText(pdf)
+        assertEquals(3, extractedPages.size)
+
+        val enMatches = PdfCoreEngine.searchPagesText(extractedPages, "OFFLINE")
+        assertEquals(2, enMatches.size)
+        assertEquals(0, enMatches[0].pageIndex)
+        assertEquals(1, enMatches[0].matchCount)
+        assertEquals(1, enMatches[1].pageIndex)
+        assertEquals(2, enMatches[1].matchCount)
+
+        // Arabic normalization: searching without Hamza/Tashkeel/Teh Marbuta still matches cleanly
+        val arabicPages = listOf(
+            "مقدمة في إِدَارَة المستندات الرقمية",
+            "صفحة أخرى بدون كلمة مطابقة",
+            "نموذج لإدارة الملفات بخصوصية كاملة"
+        )
+        val arMatches = PdfCoreEngine.searchPagesText(arabicPages, "اداره")
+        assertEquals(2, arMatches.size)
+        assertEquals(0, arMatches[0].pageIndex)
+        assertEquals(2, arMatches[1].pageIndex)
+    }
+
+    @Test
+    fun inspectPdfClassifiesEncryptedCorruptedAndZeroPagePdfs() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. Encrypted PDF -> PdfErrorKind.ENCRYPTED
+        val plain = createSampleTextPdf("secret_src.pdf", listOf("Protected"))
+        val encrypted = File(tempFolder.root, "encrypted.pdf")
+        PdfCoreEngine.protect(plain, "user123", "owner123", encrypted)
+        val encError = runCatching { PdfCoreEngine.inspectPdf(encrypted) }.exceptionOrNull()
+        assertTrue(encError is PdfDocumentError)
+        assertEquals(PdfErrorKind.ENCRYPTED, (encError as PdfDocumentError).kind)
+        assertTrue(PdfCoreEngine.friendlyErrorMessage(context, encError).isNotBlank())
+
+        // 2. Corrupted PDF -> PdfErrorKind.CORRUPTED
+        val corrupted = File(tempFolder.root, "corrupted.pdf").apply {
+            writeText("NOT-A-VALID-PDF-HEADER-0000")
+        }
+        val corrError = runCatching { PdfCoreEngine.inspectPdf(corrupted) }.exceptionOrNull()
+        assertTrue(corrError is PdfDocumentError)
+        assertEquals(PdfErrorKind.CORRUPTED, (corrError as PdfDocumentError).kind)
+        assertTrue(PdfCoreEngine.friendlyErrorMessage(context, corrError).isNotBlank())
+
+        // 3. Zero-page PDF -> PdfErrorKind.EMPTY
+        val zeroPage = File(tempFolder.root, "zero_pages.pdf")
+        PDDocument().use { doc -> doc.save(zeroPage) }
+        val emptyError = runCatching { PdfCoreEngine.inspectPdf(zeroPage) }.exceptionOrNull()
+        assertTrue(emptyError is PdfDocumentError)
+        assertEquals(PdfErrorKind.EMPTY, (emptyError as PdfDocumentError).kind)
+        assertTrue(PdfCoreEngine.friendlyErrorMessage(context, emptyError).isNotBlank())
+    }
 }

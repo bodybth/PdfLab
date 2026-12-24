@@ -565,12 +565,12 @@ object PdfVisualEngine {
 }
 
 /**
- * Bounded LruCache + reusable PdfRenderer session pool for smooth async thumbnail rendering
- * across 50+ page PDFs and inserted images without OOM or UI-thread jank.
+ * Bounded LruCache + reusable PdfRenderer session pool for smooth async thumbnail and reader
+ * page rendering across 50+ page PDFs and inserted images without OOM on 4GB RAM devices.
  */
 class PdfThumbnailCache(
-    maxMemoryBytes: Int = ((Runtime.getRuntime().maxMemory() / 8L)
-        .coerceIn(8L * 1024 * 1024, 28L * 1024 * 1024)).toInt()
+    maxMemoryBytes: Int = ((Runtime.getRuntime().maxMemory() / 10L)
+        .coerceIn(6L * 1024 * 1024, 20L * 1024 * 1024)).toInt()
 ) : AutoCloseable {
 
     private class RendererSession(
@@ -611,17 +611,21 @@ class PdfThumbnailCache(
         targetWidth: Int = 260
     ): Bitmap? {
         if (closed || !file.isFile) return null
-        val key = cacheKey(file, pageIndex, targetWidth)
-        getCached(file, pageIndex, targetWidth)?.let { return it }
+        val clampedWidth = targetWidth.coerceIn(64, MAX_RENDER_WIDTH)
+        val key = cacheKey(file, pageIndex, clampedWidth)
+        getCached(file, pageIndex, clampedWidth)?.let { return it }
 
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             currentCoroutineContext().ensureActive()
             val rendered: Bitmap? = if (isImage) {
                 runCatching {
-                    PdfVisualEngine.decodeExifBitmap(file, maxDimension = (targetWidth * 2).coerceAtMost(1400))
+                    PdfVisualEngine.decodeExifBitmap(
+                        file,
+                        maxDimension = (clampedWidth * 2).coerceAtMost(MAX_RENDER_HEIGHT)
+                    )
                 }.getOrNull()
             } else {
-                renderPdfPageLocked(file, pageIndex, targetWidth)
+                renderPdfPageLocked(file, pageIndex, clampedWidth)
             }
 
             currentCoroutineContext().ensureActive()
@@ -646,14 +650,21 @@ class PdfThumbnailCache(
             val path = file.absolutePath
             val session = sessions.getOrPut(path) {
                 val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-                RendererSession(pfd, PdfRenderer(pfd))
+                try {
+                    RendererSession(pfd, PdfRenderer(pfd))
+                } catch (t: Throwable) {
+                    runCatching { pfd.close() }
+                    throw t
+                }
             }
             val count = session.renderer.pageCount
             if (count > 0 && pageIndex in 0 until count) {
                 session.renderer.openPage(pageIndex).use { page ->
-                    val ratio = targetWidth.toFloat() / page.width.coerceAtLeast(1).toFloat()
-                    val w = targetWidth.coerceIn(64, 1400)
-                    val h = (page.height * ratio).roundToInt().coerceIn(64, 2000)
+                    val (w, h) = computeSafeDimensions(
+                        pageWidth = page.width,
+                        pageHeight = page.height,
+                        requestedWidth = targetWidth
+                    )
                     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                     bmp.eraseColor(Color.WHITE)
                     page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -671,7 +682,12 @@ class PdfThumbnailCache(
             PDDocument.load(file, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
                 if (pageIndex !in 0 until doc.numberOfPages) return@use null
                 val box = doc.getPage(pageIndex).cropBox ?: doc.getPage(pageIndex).mediaBox
-                val dpi = ((targetWidth.toFloat() / box.width.coerceAtLeast(1f)) * 72f).coerceIn(36f, 180f)
+                val (w, _) = computeSafeDimensions(
+                    pageWidth = box.width.roundToInt().coerceAtLeast(1),
+                    pageHeight = box.height.roundToInt().coerceAtLeast(1),
+                    requestedWidth = targetWidth
+                )
+                val dpi = ((w.toFloat() / box.width.coerceAtLeast(1f)) * 72f).coerceIn(36f, 160f)
                 com.tom_roush.pdfbox.rendering.PDFRenderer(doc).renderImageWithDPI(pageIndex, dpi)
             }
         }.getOrNull()
@@ -682,5 +698,39 @@ class PdfThumbnailCache(
         cache.evictAll()
         sessions.values.forEach { it.close() }
         sessions.clear()
+    }
+
+    companion object {
+        const val MAX_RENDER_WIDTH = 1440
+        const val MAX_RENDER_HEIGHT = 2160
+        const val MAX_BITMAP_PIXELS = 2_600_000L
+
+        /**
+         * Computes OOM-safe bitmap dimensions preserving page aspect ratio while enforcing
+         * both max dimension limits and a strict total-pixel cap (~10 MB ARGB_8888 max).
+         */
+        fun computeSafeDimensions(
+            pageWidth: Int,
+            pageHeight: Int,
+            requestedWidth: Int
+        ): Pair<Int, Int> {
+            val pw = pageWidth.coerceAtLeast(1).toFloat()
+            val ph = pageHeight.coerceAtLeast(1).toFloat()
+            val ratio = ph / pw
+            var w = requestedWidth.coerceIn(64, MAX_RENDER_WIDTH).toFloat()
+            var h = w * ratio
+            if (h > MAX_RENDER_HEIGHT) {
+                val s = MAX_RENDER_HEIGHT / h
+                w *= s
+                h *= s
+            }
+            val pixels = w * h
+            if (pixels > MAX_BITMAP_PIXELS) {
+                val s = kotlin.math.sqrt(MAX_BITMAP_PIXELS.toFloat() / pixels)
+                w *= s
+                h *= s
+            }
+            return w.roundToInt().coerceAtLeast(64) to h.roundToInt().coerceAtLeast(64)
+        }
     }
 }

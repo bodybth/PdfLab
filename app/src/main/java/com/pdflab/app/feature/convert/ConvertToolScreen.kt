@@ -72,7 +72,8 @@ fun ConvertToolScreen(
     container: AppContainer,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenPdfInViewer: ((File, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -318,6 +319,15 @@ fun ConvertToolScreen(
         onBack = onBack,
         onCancelRun = vm::cancelRunning,
         onOpenResult = { output ->
+            if (output.mimeType.equals("application/pdf", ignoreCase = true) && onOpenPdfInViewer != null) {
+                onOpenPdfInViewer(output.file, output.displayName)
+            } else if (!FileExportHelper.openFile(context, output.file, output.mimeType)) {
+                scope.launch {
+                    snackbarHostState.showSnackbar(context.getString(R.string.status_no_app_to_open))
+                }
+            }
+        },
+        onOpenExternal = { output ->
             if (!FileExportHelper.openFile(context, output.file, output.mimeType)) {
                 scope.launch {
                     snackbarHostState.showSnackbar(context.getString(R.string.status_no_app_to_open))
