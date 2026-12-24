@@ -355,4 +355,15 @@
     <string name="pdf_scan_full_all">الكل</string>
     <string name="pdf_scan_rotate_short">تدوير</string>
     <string name="pdf_scan_apply">تطبيق</string>
+
+    <!-- Viewer Fit-to-Width, Pro Camera, Handwriting Boost, 2-in-1 Layout & Organizer Redo -->
+    <string name="viewer_fit_to_width">ملء العرض</string>
+    <string name="action_redo">إعادة</string>
+    <string name="camera_exposure_cd">التعرّض الضوئي</string>
+    <string name="pdf_scan_filter_handwriting">تعزيز الكتابة اليدوية</string>
+    <string name="pdf_scan_handwriting_desc">يغمّق خطوط القلم الرصاص والحبر الباهت مع إبقاء الورق ناصعاً</string>
+    <string name="pdf_scan_layout_label">تخطيط الصفحة</string>
+    <string name="pdf_scan_layout_single">صفحة واحدة</string>
+    <string name="pdf_scan_layout_two_in_one">٢ في ١ / بطاقة هوية (A4)</string>
+    <string name="pdf_scan_layout_two_in_one_hint">يضع كل صورتين ممسوحتين أعلى وأسفل في صفحة A4 واحدة بهوامش متوازنة.</string>
 </resources>

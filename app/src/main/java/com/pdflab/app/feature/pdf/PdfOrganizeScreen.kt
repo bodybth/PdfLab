@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -36,6 +37,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -71,6 +74,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -200,6 +204,11 @@ fun PdfOrganizeScreen(
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var multiSelectMode by remember { mutableStateOf(false) }
 
+    // Immutable Undo/Redo history stack (capped at 30 states)
+    val history = remember { OrganizerHistory<OrganizePageItem>(maxDepth = OrganizerHistory.DEFAULT_MAX_DEPTH) }
+    var historyVersion by remember { mutableIntStateOf(0) }
+    var dragStartSnapshot by remember { mutableStateOf<List<OrganizePageItem>?>(null) }
+
     var loadingDoc by remember { mutableStateOf(false) }
     var previewJobDir by remember { mutableStateOf<File?>(null) }
     val thumbnailCache = remember { PdfThumbnailCache() }
@@ -208,6 +217,33 @@ fun PdfOrganizeScreen(
     var showInsertDialog by remember { mutableStateOf(false) }
     var insertPosition by remember { mutableStateOf(InsertPosition.END) }
     var pendingSaveOutput by remember { mutableStateOf<ToolOutput?>(null) }
+
+    fun recordHistoryBefore(previousSnapshot: List<OrganizePageItem>) {
+        history.recordBeforeChange(previousSnapshot)
+        historyVersion++
+    }
+
+    fun applyHistorySnapshot(restored: List<OrganizePageItem>) {
+        pages.clear()
+        pages.addAll(restored)
+        val validUids = restored.map { it.uid }.toSet()
+        selectedIds = selectedIds.intersect(validUids)
+        if (selectedIds.isEmpty()) multiSelectMode = false
+        zoomedPage?.let { cur ->
+            zoomedPage = restored.firstOrNull { it.uid == cur.uid }
+        }
+        historyVersion++
+    }
+
+    fun performUndo() {
+        val restored = history.undo(pages.toList()) ?: return
+        applyHistorySnapshot(restored)
+    }
+
+    fun performRedo() {
+        val restored = history.redo(pages.toList()) ?: return
+        applyHistorySnapshot(restored)
+    }
 
     // High-performance drag-and-drop state
     val gridState = rememberLazyGridState()
@@ -352,23 +388,22 @@ fun PdfOrganizeScreen(
             }
             return
         }
-        val snapshot = pages.mapIndexedNotNull { idx, item ->
-            if (item.uid in toDeleteUids) idx to item else null
-        }
+        val deletedCount = pages.count { it.uid in toDeleteUids }
+        if (deletedCount == 0) return
+        recordHistoryBefore(pages.toList())
+        val versionAfterDelete = historyVersion
         pages.removeAll { it.uid in toDeleteUids }
         selectedIds = selectedIds - toDeleteUids
         if (selectedIds.isEmpty()) multiSelectMode = false
 
         scope.launch {
             val result = snackbarHostState.showSnackbar(
-                message = context.getString(R.string.pdf_organize_deleted_count, snapshot.size),
+                message = context.getString(R.string.pdf_organize_deleted_count, deletedCount),
                 actionLabel = context.getString(R.string.action_undo),
                 duration = SnackbarDuration.Short
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                snapshot.sortedBy { it.first }.forEach { (idx, item) ->
-                    pages.add(idx.coerceIn(0, pages.size), item)
-                }
+            if (result == SnackbarResult.ActionPerformed && historyVersion == versionAfterDelete) {
+                performUndo()
             }
         }
     }
@@ -404,8 +439,11 @@ fun PdfOrganizeScreen(
                         sourceKind = PageSourceKind.INSERTED_PDF
                     )
                 }
-                val targetIdx = computeInsertIndex().coerceIn(0, pages.size)
-                pages.addAll(targetIdx, newItems)
+                if (newItems.isNotEmpty()) {
+                    recordHistoryBefore(pages.toList())
+                    val targetIdx = computeInsertIndex().coerceIn(0, pages.size)
+                    pages.addAll(targetIdx, newItems)
+                }
                 snackbarHostState.showSnackbar(
                     context.getString(R.string.pdf_organize_inserted_count, newItems.size)
                 )
@@ -438,8 +476,11 @@ fun PdfOrganizeScreen(
                     }
                 }
             }.onSuccess { newItems ->
-                val targetIdx = computeInsertIndex().coerceIn(0, pages.size)
-                pages.addAll(targetIdx, newItems)
+                if (newItems.isNotEmpty()) {
+                    recordHistoryBefore(pages.toList())
+                    val targetIdx = computeInsertIndex().coerceIn(0, pages.size)
+                    pages.addAll(targetIdx, newItems)
+                }
                 snackbarHostState.showSnackbar(
                     context.getString(R.string.pdf_organize_inserted_count, newItems.size)
                 )
@@ -468,9 +509,12 @@ fun PdfOrganizeScreen(
         val picked = pickedFiles.firstOrNull() ?: return@LaunchedEffect
         loadingDoc = true
         pages.clear()
+        history.clear()
+        historyVersion++
         selectedIds = emptySet()
         multiSelectMode = false
         dragState.reset()
+        dragStartSnapshot = null
         container.workspace.cleanupJobDir(previewJobDir)
 
         runCatching {
@@ -525,9 +569,12 @@ fun PdfOrganizeScreen(
         },
         onRunAgain = {
             pages.clear()
+            history.clear()
+            historyVersion++
             selectedIds = emptySet()
             multiSelectMode = false
             dragState.reset()
+            dragStartSnapshot = null
             vm.reset()
         },
         snackbarHostState = snackbarHostState,
@@ -556,7 +603,9 @@ fun PdfOrganizeScreen(
                     }
                 }
             } else {
-                // Top action toolbar: summary + Multi-select toggle + Insert Pages
+                // Top action toolbar: summary + Undo/Redo + Multi-select toggle + Insert Pages
+                val canUndo = remember(historyVersion) { history.canUndo }
+                val canRedo = remember(historyVersion) { history.canRedo }
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
@@ -581,18 +630,43 @@ fun PdfOrganizeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
 
+                            IconButton(
+                                onClick = { performUndo() },
+                                enabled = canUndo,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                    contentDescription = stringResource(R.string.action_undo),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { performRedo() },
+                                enabled = canRedo,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Redo,
+                                    contentDescription = stringResource(R.string.action_redo),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
                             TextButton(
                                 onClick = {
                                     multiSelectMode = !multiSelectMode
                                     if (!multiSelectMode) selectedIds = emptySet()
-                                }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Icon(
                                     imageVector = if (multiSelectMode) Icons.Rounded.Close else Icons.Rounded.CheckBoxOutlineBlank,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Text(
                                     stringResource(
                                         if (multiSelectMode) R.string.pdf_organize_done_select else R.string.pdf_organize_select_mode
@@ -600,9 +674,12 @@ fun PdfOrganizeScreen(
                                 )
                             }
 
-                            TextButton(onClick = { showInsertDialog = true }) {
+                            TextButton(
+                                onClick = { showInsertDialog = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Text(stringResource(R.string.pdf_organize_insert))
                             }
                         }
@@ -642,10 +719,13 @@ fun PdfOrganizeScreen(
                                     selected = false,
                                     enabled = selectedIds.isNotEmpty(),
                                     onClick = {
-                                        for (i in pages.indices) {
-                                            val item = pages[i]
-                                            if (item.uid in selectedIds) {
-                                                pages[i] = item.copy(rotationDegrees = (item.rotationDegrees + 90) % 360)
+                                        if (pages.any { it.uid in selectedIds }) {
+                                            recordHistoryBefore(pages.toList())
+                                            for (i in pages.indices) {
+                                                val item = pages[i]
+                                                if (item.uid in selectedIds) {
+                                                    pages[i] = item.copy(rotationDegrees = (item.rotationDegrees + 90) % 360)
+                                                }
                                             }
                                         }
                                     },
@@ -664,8 +744,11 @@ fun PdfOrganizeScreen(
                                                 copyList += idx to item.copy(uid = UUID.randomUUID().toString())
                                             }
                                         }
-                                        copyList.asReversed().forEach { (idx, copy) ->
-                                            pages.add(idx + 1, copy)
+                                        if (copyList.isNotEmpty()) {
+                                            recordHistoryBefore(pages.toList())
+                                            copyList.asReversed().forEach { (idx, copy) ->
+                                                pages.add(idx + 1, copy)
+                                            }
                                         }
                                     },
                                     leadingIcon = {
@@ -716,6 +799,7 @@ fun PdfOrganizeScreen(
                                             startOffset.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
                                     }
                                     if (hit != null && hit.index in pages.indices) {
+                                        dragStartSnapshot = pages.toList()
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                         dragState.start(pages[hit.index].uid, startOffset)
                                     }
@@ -729,8 +813,22 @@ fun PdfOrganizeScreen(
                                     dragState.pointerY.floatValue = change.position.y
                                     trySwapUnderPointer()
                                 },
-                                onDragEnd = { dragState.reset() },
-                                onDragCancel = { dragState.reset() }
+                                onDragEnd = {
+                                    val before = dragStartSnapshot
+                                    if (before != null && before != pages.toList()) {
+                                        recordHistoryBefore(before)
+                                    }
+                                    dragStartSnapshot = null
+                                    dragState.reset()
+                                },
+                                onDragCancel = {
+                                    val before = dragStartSnapshot
+                                    if (before != null && before != pages.toList()) {
+                                        recordHistoryBefore(before)
+                                    }
+                                    dragStartSnapshot = null
+                                    dragState.reset()
+                                }
                             )
                         }
                 ) {
@@ -761,19 +859,23 @@ fun PdfOrganizeScreen(
                                 selectedIds = if (isSelected) selectedIds - item.uid else selectedIds + item.uid
                             },
                             onRotateCcw = {
+                                recordHistoryBefore(pages.toList())
                                 pages[idx] = item.copy(rotationDegrees = (item.rotationDegrees + 270) % 360)
                             },
                             onRotateCw = {
+                                recordHistoryBefore(pages.toList())
                                 pages[idx] = item.copy(rotationDegrees = (item.rotationDegrees + 90) % 360)
                             },
                             onMoveBackward = {
                                 if (idx > 0) {
+                                    recordHistoryBefore(pages.toList())
                                     val moved = pages.removeAt(idx)
                                     pages.add(idx - 1, moved)
                                 }
                             },
                             onMoveForward = {
                                 if (idx < pages.lastIndex) {
+                                    recordHistoryBefore(pages.toList())
                                     val moved = pages.removeAt(idx)
                                     pages.add(idx + 1, moved)
                                 }
@@ -827,6 +929,7 @@ fun PdfOrganizeScreen(
             cache = thumbnailCache,
             onRotateCcw = {
                 if (currentIdx >= 0) {
+                    recordHistoryBefore(pages.toList())
                     val updated = liveItem.copy(rotationDegrees = (liveItem.rotationDegrees + 270) % 360)
                     pages[currentIdx] = updated
                     zoomedPage = updated
@@ -834,6 +937,7 @@ fun PdfOrganizeScreen(
             },
             onRotateCw = {
                 if (currentIdx >= 0) {
+                    recordHistoryBefore(pages.toList())
                     val updated = liveItem.copy(rotationDegrees = (liveItem.rotationDegrees + 90) % 360)
                     pages[currentIdx] = updated
                     zoomedPage = updated
@@ -1219,6 +1323,7 @@ private fun PageZoomDialog(
             color = MaterialTheme.colorScheme.background,
             modifier = Modifier
                 .fillMaxWidth(0.94f)
+                .systemBarsPadding()
                 .padding(vertical = 24.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {

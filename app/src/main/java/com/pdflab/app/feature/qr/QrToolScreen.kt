@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -28,13 +29,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.FlashOff
+import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -73,6 +78,8 @@ import com.pdflab.app.engine.qr.QrOutputFormat
 import com.pdflab.app.feature.catalog.ToolDefinition
 import com.pdflab.app.feature.catalog.ToolIds
 import com.pdflab.app.ui.components.CalmCard
+import com.pdflab.app.ui.components.CameraTorchLifecycleGuard
+import com.pdflab.app.ui.components.ProCameraInteractiveOverlay
 import com.pdflab.app.ui.components.ToolFlowScaffold
 import com.pdflab.app.ui.components.ToolFlowViewModel
 import com.pdflab.app.ui.components.ToolOutput
@@ -541,6 +548,34 @@ private fun QrScanScreen(
         snackbarHostState = snackbarHostState,
         pickContent = {
             if (showCamera && hasCameraPermission) {
+                var boundCamera by remember { mutableStateOf<Camera?>(null) }
+                var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+                var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+                var torchEnabled by remember { mutableStateOf(false) }
+
+                fun releaseQrCameraAndTorch() {
+                    runCatching { boundCamera?.cameraControl?.enableTorch(false) }
+                    runCatching { cameraProviderRef?.unbindAll() }
+                    torchEnabled = false
+                    boundCamera = null
+                    previewViewRef = null
+                }
+
+                CameraTorchLifecycleGuard(
+                    camera = boundCamera,
+                    onForceTorchOff = { torchEnabled = false }
+                )
+
+                DisposableEffect(Unit) {
+                    onDispose {
+                        releaseQrCameraAndTorch()
+                    }
+                }
+
+                LaunchedEffect(torchEnabled, boundCamera) {
+                    runCatching { boundCamera?.cameraControl?.enableTorch(torchEnabled) }
+                }
+
                 CalmCard {
                     Text(
                         text = stringResource(R.string.qr_scan_hint),
@@ -557,10 +592,14 @@ private fun QrScanScreen(
                     ) {
                         AndroidView(
                             factory = { ctx ->
-                                val previewView = PreviewView(ctx)
+                                val previewView = PreviewView(ctx).apply {
+                                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                                }
+                                previewViewRef = previewView
                                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                                 cameraProviderFuture.addListener({
                                     val provider = cameraProviderFuture.get()
+                                    cameraProviderRef = provider
                                     val preview = Preview.Builder().build().also {
                                         it.surfaceProvider = previewView.surfaceProvider
                                     }
@@ -582,7 +621,7 @@ private fun QrScanScreen(
                                                 )
                                                 if (!decoded.isNullOrEmpty() && scanDetectedFlag.compareAndSet(false, true)) {
                                                     ContextCompat.getMainExecutor(ctx).execute {
-                                                        runCatching { provider.unbindAll() }
+                                                        releaseQrCameraAndTorch()
                                                         emitDecodedResult(decoded)
                                                     }
                                                 }
@@ -593,7 +632,7 @@ private fun QrScanScreen(
                                     }
                                     runCatching {
                                         provider.unbindAll()
-                                        provider.bindToLifecycle(
+                                        boundCamera = provider.bindToLifecycle(
                                             lifecycleOwner,
                                             CameraSelector.DEFAULT_BACK_CAMERA,
                                             preview,
@@ -605,10 +644,39 @@ private fun QrScanScreen(
                             },
                             modifier = Modifier.fillMaxSize()
                         )
+
+                        ProCameraInteractiveOverlay(
+                            camera = boundCamera,
+                            previewView = previewViewRef,
+                            modifier = Modifier.fillMaxSize()
+                        )
+
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.52f),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                        ) {
+                            IconButton(
+                                onClick = { torchEnabled = !torchEnabled },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                                    contentDescription = stringResource(R.string.pdf_scan_flash_cd),
+                                    tint = if (torchEnabled) Color(0xFFF3D06B) else Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
-                        onClick = { showCamera = false },
+                        onClick = {
+                            releaseQrCameraAndTorch()
+                            showCamera = false
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(stringResource(R.string.action_cancel))

@@ -507,4 +507,113 @@ class PdfVisualAndScanEngineTest {
             cache.close()
         }
     }
+
+    @Test
+    fun handwritingBoostDarkensFaintPencilWhileKeepingPaperBright() {
+        val w = 360
+        val h = 420
+        val page = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(page)
+        // Slightly warm/uneven paper with a faint shadow gradient on the bottom half
+        canvas.drawColor(Color.rgb(228, 225, 218))
+        canvas.drawRect(0f, h * 0.5f, w.toFloat(), h.toFloat(), Paint().apply { color = Color.argb(48, 40, 44, 50) })
+
+        // Draw faint pencil stroke (RGB 182,182,182 — low contrast on 225 paper)
+        val pencilY = 120
+        canvas.drawRect(80f, (pencilY - 3).toFloat(), 280f, (pencilY + 3).toFloat(), Paint().apply {
+            color = Color.rgb(182, 182, 182)
+        })
+
+        val boosted = DocumentScanEngine.applyFilter(page, ScanFilter.HANDWRITING_BOOST)
+        try {
+            val origPencilPx = page.getPixel(180, pencilY)
+            val boostedPencilPx = boosted.getPixel(180, pencilY)
+            val origPencilLuma = (Color.red(origPencilPx) * 30 + Color.green(origPencilPx) * 59 + Color.blue(origPencilPx) * 11) / 100
+            val boostedPencilLuma = (Color.red(boostedPencilPx) * 30 + Color.green(boostedPencilPx) * 59 + Color.blue(boostedPencilPx) * 11) / 100
+
+            assertTrue(
+                "Handwriting Boost must darken faint pencil strokes (orig=$origPencilLuma, boosted=$boostedPencilLuma)",
+                boostedPencilLuma <= origPencilLuma - 30
+            )
+
+            // Verify paper in both sunlit top and shadowed bottom stays bright without binary speckles
+            val topPaperPx = boosted.getPixel(40, 40)
+            val shadowPaperPx = boosted.getPixel(40, h - 40)
+            assertTrue("Top paper should remain bright (>230), got ${Color.red(topPaperPx)}", Color.red(topPaperPx) > 230)
+            assertTrue("Shadowed paper should be normalized bright (>220), got ${Color.red(shadowPaperPx)}", Color.red(shadowPaperPx) > 220)
+        } finally {
+            boosted.recycle()
+            page.recycle()
+        }
+    }
+
+    @Test
+    fun twoInOneIdCardLayoutComposesBalancedA4Sheets() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // Verify slot geometry math directly on A4
+        val (topSlot, bottomSlot) = DocumentScanEngine.computeTwoInOneSlots(PDRectangle.A4)
+        assertEquals(topSlot.width, bottomSlot.width, 0.01f)
+        assertEquals(topSlot.height, bottomSlot.height, 0.01f)
+        assertTrue("Top slot must sit above bottom slot in PDF coordinates", topSlot.bottom > bottomSlot.bottom + bottomSlot.height)
+        assertTrue("Top slot must stay within A4 height", topSlot.bottom + topSlot.height < PDRectangle.A4.height)
+        assertTrue("Bottom slot must keep balanced bottom margin", bottomSlot.bottom > 15f)
+
+        val fit = DocumentScanEngine.computeCenteredFitBox(imageWidth = 800, imageHeight = 500, container = topSlot)
+        assertTrue(fit.left >= topSlot.left - 0.01f && fit.left + fit.width <= topSlot.left + topSlot.width + 0.01f)
+        assertTrue(fit.bottom >= topSlot.bottom - 0.01f && fit.bottom + fit.height <= topSlot.bottom + topSlot.height + 0.01f)
+        assertEquals(800f / 500f, fit.width / fit.height, 0.02f)
+
+        // Create 3 ID-card aspect scanned JPEGs -> expect ceil(3/2) = 2 A4 sheets
+        val cards = (1..3).map { idx ->
+            File(tempFolder.root, "id_card_$idx.jpg").also { file ->
+                val bmp = Bitmap.createBitmap(640, 400, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(Color.rgb(240, 240, 240))
+                    Canvas(this).drawRect(40f, 40f, 600f, 360f, Paint().apply { color = Color.rgb(40 * idx, 80, 120) })
+                }
+                file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                bmp.recycle()
+            }
+        }
+
+        val outPdf = File(tempFolder.root, "id_cards_2in1.pdf")
+        var ocrCalls = 0
+        val res = DocumentScanEngine.exportScannedPdf(
+            context = context,
+            pageFiles = cards,
+            options = ScannedPdfOptions(
+                pageSize = PdfPageSize.FIT_IMAGE,
+                quality = ScanQualityPreset.HIGH,
+                layoutMode = ScanLayoutMode.TWO_IN_ONE,
+                searchableOcr = true,
+                ocrLanguage = com.pdflab.app.engine.image.OcrLanguage.ENGLISH
+            ),
+            output = outPdf,
+            ocrBackend = com.pdflab.app.engine.image.OcrBackend { _, _, _ ->
+                ocrCalls++
+                "Card Side $ocrCalls"
+            }
+        )
+
+        assertEquals(2, res.pageCount)
+        assertTrue(res.extractedText.contains("Card Side 1"))
+        assertTrue(res.extractedText.contains("Card Side 2"))
+        assertTrue(res.extractedText.contains("Card Side 3"))
+
+        PDDocument.load(outPdf).use { doc ->
+            assertEquals(2, doc.numberOfPages)
+            assertEquals(PDRectangle.A4.width, doc.getPage(0).mediaBox.width, 1f)
+            assertEquals(PDRectangle.A4.height, doc.getPage(0).mediaBox.height, 1f)
+            // Sheet 1 holds 2 image XObjects; Sheet 2 holds 1 image XObject
+            val sheet1Imgs = doc.getPage(0).resources.xObjectNames.count()
+            val sheet2Imgs = doc.getPage(1).resources.xObjectNames.count()
+            assertEquals(2, sheet1Imgs)
+            assertEquals(1, sheet2Imgs)
+
+            val extracted = com.tom_roush.pdfbox.text.PDFTextStripper().getText(doc)
+            assertTrue(extracted.contains("Card Side 1"))
+            assertTrue(extracted.contains("Card Side 2"))
+            assertTrue(extracted.contains("Card Side 3"))
+        }
+    }
 }

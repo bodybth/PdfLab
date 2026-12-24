@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LightMode
@@ -318,10 +320,11 @@ fun PdfViewerScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Fast page-jump scrubber + current / total indicator
+                        // Fast page-jump scrubber + current / total indicator + Fit-to-Width zoom reset
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -343,6 +346,25 @@ fun PdfViewerScreen(
                                     valueRange = 0f..(state.pageCount - 1).toFloat(),
                                     modifier = Modifier.weight(1f)
                                 )
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                            if (zoomScale > 1.02f) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                IconButton(
+                                    onClick = {
+                                        zoomScale = 1f
+                                        panOffset = Offset.Zero
+                                    },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FitScreen,
+                                        contentDescription = stringResource(R.string.viewer_fit_to_width),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -516,11 +538,11 @@ fun PdfViewerScreen(
                             }
                         }
 
-                        // Subtle Reset Zoom chip when zoomed in
+                        // One-tap Fit-to-Width / Reset Zoom pill when zoomed in
                         if (zoomScale > 1.05f) {
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -533,8 +555,14 @@ fun PdfViewerScreen(
                                     },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FitScreen,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "${String.format("%.1f", zoomScale)}× • ${stringResource(R.string.viewer_reset_zoom)}",
+                                        text = "${String.format(java.util.Locale.US, "%.1f", zoomScale)}× • ${stringResource(R.string.viewer_fit_to_width)}",
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 }

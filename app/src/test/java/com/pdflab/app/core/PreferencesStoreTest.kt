@@ -65,4 +65,30 @@ class PreferencesStoreTest {
         assertEquals(true, store.viewerNightMode.first())
         assertEquals(true, store.viewerKeepScreenOn.first())
     }
+
+    @Test
+    fun scanExportPreferencesPersistRoundTrip() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(tempFolder.root, "scan_prefs.preferences_pb") }
+        )
+        val store = PreferencesStore(dataStore)
+
+        // Verify clean defaults
+        val defaults = store.scanExportPreferences.first()
+        assertEquals(com.pdflab.app.engine.pdf.PdfPageSize.FIT_IMAGE, defaults.pageSize)
+        assertEquals(com.pdflab.app.engine.pdf.ScanQualityPreset.HIGH, defaults.quality)
+        assertEquals(com.pdflab.app.engine.pdf.ScanLayoutMode.SINGLE_PAGE, defaults.layoutMode)
+        assertEquals(false, defaults.searchableOcr)
+
+        // Save custom export preferences and verify round-trip
+        val updated = ScanExportPreferences(
+            pageSize = com.pdflab.app.engine.pdf.PdfPageSize.A4,
+            quality = com.pdflab.app.engine.pdf.ScanQualityPreset.COMPACT,
+            layoutMode = com.pdflab.app.engine.pdf.ScanLayoutMode.TWO_IN_ONE,
+            searchableOcr = true
+        )
+        store.saveScanExportPreferences(updated)
+        assertEquals(updated, store.scanExportPreferences.first())
+    }
 }

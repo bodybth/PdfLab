@@ -355,4 +355,15 @@
     <string name="pdf_scan_full_all">All</string>
     <string name="pdf_scan_rotate_short">Rotate</string>
     <string name="pdf_scan_apply">Apply</string>
+
+    <!-- Viewer Fit-to-Width, Pro Camera, Handwriting Boost, 2-in-1 Layout & Organizer Redo -->
+    <string name="viewer_fit_to_width">Fit to width</string>
+    <string name="action_redo">Redo</string>
+    <string name="camera_exposure_cd">Exposure</string>
+    <string name="pdf_scan_filter_handwriting">Handwriting Boost</string>
+    <string name="pdf_scan_handwriting_desc">Darkens light pencil and faint ink strokes while keeping paper bright</string>
+    <string name="pdf_scan_layout_label">Page layout</string>
+    <string name="pdf_scan_layout_single">Single page</string>
+    <string name="pdf_scan_layout_two_in_one">2-in-1 / ID Card (A4)</string>
+    <string name="pdf_scan_layout_two_in_one_hint">Places pairs of scans centered top and bottom on a single A4 sheet.</string>
 </resources>

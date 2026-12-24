@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pdflab.app.engine.pdf.PdfPageSize
+import com.pdflab.app.engine.pdf.ScanLayoutMode
+import com.pdflab.app.engine.pdf.ScanQualityPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -18,6 +21,13 @@ enum class ThemeMode {
     LIGHT,
     DARK
 }
+
+data class ScanExportPreferences(
+    val pageSize: PdfPageSize = PdfPageSize.FIT_IMAGE,
+    val quality: ScanQualityPreset = ScanQualityPreset.HIGH,
+    val layoutMode: ScanLayoutMode = ScanLayoutMode.SINGLE_PAGE,
+    val searchableOcr: Boolean = false
+)
 
 private val Context.pdfLabDataStore: DataStore<Preferences> by preferencesDataStore(name = "pdflab_prefs")
 
@@ -31,6 +41,10 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         val PDF_LAST_PAGES = stringPreferencesKey("pdf_last_pages_v1")
         val VIEWER_NIGHT_MODE = booleanPreferencesKey("viewer_night_mode")
         val VIEWER_KEEP_SCREEN_ON = booleanPreferencesKey("viewer_keep_screen_on")
+        val SCAN_PAGE_SIZE = stringPreferencesKey("scan_export_page_size")
+        val SCAN_QUALITY = stringPreferencesKey("scan_export_quality")
+        val SCAN_LAYOUT_MODE = stringPreferencesKey("scan_export_layout_mode")
+        val SCAN_SEARCHABLE_OCR = booleanPreferencesKey("scan_export_searchable_ocr")
     }
 
     val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
@@ -55,6 +69,25 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
 
     val viewerKeepScreenOn: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[Keys.VIEWER_KEEP_SCREEN_ON] ?: false
+    }
+
+    val scanExportPreferences: Flow<ScanExportPreferences> = dataStore.data.map { prefs ->
+        val pageSize = prefs[Keys.SCAN_PAGE_SIZE]?.let { raw ->
+            runCatching { PdfPageSize.valueOf(raw) }.getOrNull()
+        } ?: PdfPageSize.FIT_IMAGE
+        val quality = prefs[Keys.SCAN_QUALITY]?.let { raw ->
+            runCatching { ScanQualityPreset.valueOf(raw) }.getOrNull()
+        } ?: ScanQualityPreset.HIGH
+        val layoutMode = prefs[Keys.SCAN_LAYOUT_MODE]?.let { raw ->
+            runCatching { ScanLayoutMode.valueOf(raw) }.getOrNull()
+        } ?: ScanLayoutMode.SINGLE_PAGE
+        val searchableOcr = prefs[Keys.SCAN_SEARCHABLE_OCR] ?: false
+        ScanExportPreferences(
+            pageSize = pageSize,
+            quality = quality,
+            layoutMode = layoutMode,
+            searchableOcr = searchableOcr
+        )
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -113,6 +146,15 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
     suspend fun setViewerKeepScreenOn(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.VIEWER_KEEP_SCREEN_ON] = enabled
+        }
+    }
+
+    suspend fun saveScanExportPreferences(exportPrefs: ScanExportPreferences) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SCAN_PAGE_SIZE] = exportPrefs.pageSize.name
+            prefs[Keys.SCAN_QUALITY] = exportPrefs.quality.name
+            prefs[Keys.SCAN_LAYOUT_MODE] = exportPrefs.layoutMode.name
+            prefs[Keys.SCAN_SEARCHABLE_OCR] = exportPrefs.searchableOcr
         }
     }
 

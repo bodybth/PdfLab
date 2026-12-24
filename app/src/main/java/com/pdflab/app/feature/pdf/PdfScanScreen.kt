@@ -28,6 +28,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +42,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -98,6 +101,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -106,6 +111,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -116,16 +126,19 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.pdflab.app.MainActivity
 import com.pdflab.app.R
 import com.pdflab.app.core.AppContainer
 import com.pdflab.app.core.FileExportHelper
 import com.pdflab.app.core.LongJobResult
+import com.pdflab.app.core.ScanExportPreferences
 import com.pdflab.app.engine.image.OcrEngine
 import com.pdflab.app.engine.image.OcrLanguage
 import com.pdflab.app.engine.pdf.DocumentQuad
@@ -134,16 +147,20 @@ import com.pdflab.app.engine.pdf.NormPoint
 import com.pdflab.app.engine.pdf.PdfPageSize
 import com.pdflab.app.engine.pdf.PdfVisualEngine
 import com.pdflab.app.engine.pdf.ScanFilter
+import com.pdflab.app.engine.pdf.ScanLayoutMode
 import com.pdflab.app.engine.pdf.ScanQualityPreset
 import com.pdflab.app.engine.pdf.ScannedPdfOptions
 import com.pdflab.app.feature.catalog.ToolDefinition
 import com.pdflab.app.ui.components.CalmCard
+import com.pdflab.app.ui.components.CameraTorchLifecycleGuard
+import com.pdflab.app.ui.components.ProCameraInteractiveOverlay
 import com.pdflab.app.ui.components.ToolFlowScaffold
 import com.pdflab.app.ui.components.ToolFlowState
 import com.pdflab.app.ui.components.ToolFlowViewModel
 import com.pdflab.app.ui.components.ToolOutput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -231,7 +248,7 @@ fun PdfScanScreen(
     var pendingCaptureCount by remember { mutableIntStateOf(0) }
     var cropTargetPageId by remember { mutableStateOf<String?>(null) }
 
-    // Finish & Export options
+    // Finish & Export options (hydrated from persisted PreferencesStore)
     var documentTitle by remember {
         mutableStateOf("Scan_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date()))
     }
@@ -239,9 +256,38 @@ fun PdfScanScreen(
     var ocrLanguage by remember { mutableStateOf(OcrLanguage.ENGLISH_AND_ARABIC) }
     var pageSize by remember { mutableStateOf(PdfPageSize.FIT_IMAGE) }
     var qualityPreset by remember { mutableStateOf(ScanQualityPreset.HIGH) }
+    var layoutMode by remember { mutableStateOf(ScanLayoutMode.SINGLE_PAGE) }
+    var handwritingBoostEnabled by remember { mutableStateOf(false) }
+    var applyingHandwritingBoost by remember { mutableStateOf(false) }
     var quickOcrRunning by remember { mutableStateOf(false) }
     var quickOcrText by remember { mutableStateOf("") }
     var pendingSaveOutput by remember { mutableStateOf<ToolOutput?>(null) }
+
+    LaunchedEffect(Unit) {
+        val saved = container.preferences.scanExportPreferences.first()
+        pageSize = saved.pageSize
+        qualityPreset = saved.quality
+        layoutMode = saved.layoutMode
+        searchableOcr = saved.searchableOcr
+    }
+
+    fun persistExportPrefs(
+        nextPageSize: PdfPageSize = pageSize,
+        nextQuality: ScanQualityPreset = qualityPreset,
+        nextLayout: ScanLayoutMode = layoutMode,
+        nextSearchable: Boolean = searchableOcr
+    ) {
+        scope.launch {
+            container.preferences.saveScanExportPreferences(
+                ScanExportPreferences(
+                    pageSize = nextPageSize,
+                    quality = nextQuality,
+                    layoutMode = nextLayout,
+                    searchableOcr = nextSearchable
+                )
+            )
+        }
+    }
 
     // Configure Google ML Kit Document Scanner: full AI mode, gallery import, 50-page batch, JPEG + PDF
     val mlKitScanner = remember {
@@ -546,6 +592,7 @@ fun PdfScanScreen(
                 scannedPages.clear()
                 mlKitNativePdfFile = null
                 quickOcrText = ""
+                handwritingBoostEnabled = false
                 mode = ScannerUiMode.LAUNCHER
                 vm.reset()
                 launchMlKitScanner()
@@ -983,6 +1030,60 @@ fun PdfScanScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    // Handwriting Boost toggle for faint pencil & ink notes
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.pdf_scan_filter_handwriting),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = stringResource(R.string.pdf_scan_handwriting_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        if (applyingHandwritingBoost) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Switch(
+                                checked = handwritingBoostEnabled,
+                                onCheckedChange = { enabled ->
+                                    handwritingBoostEnabled = enabled
+                                    applyingHandwritingBoost = true
+                                    scope.launch {
+                                        try {
+                                            val snap = scannedPages.toList()
+                                            val targetFilter = if (enabled) {
+                                                ScanFilter.HANDWRITING_BOOST
+                                            } else {
+                                                ScanFilter.ORIGINAL
+                                            }
+                                            val updatedList = snap.map { p ->
+                                                processFallbackPage(
+                                                    rawFile = p.rawFile,
+                                                    quad = p.quad,
+                                                    filter = targetFilter,
+                                                    rotationDegrees = p.rotationDegrees,
+                                                    pageId = p.id
+                                                )
+                                            }
+                                            scannedPages.clear()
+                                            scannedPages.addAll(updatedList)
+                                            mlKitNativePdfFile = null
+                                        } finally {
+                                            applyingHandwritingBoost = false
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -999,7 +1100,13 @@ fun PdfScanScreen(
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Switch(checked = searchableOcr, onCheckedChange = { searchableOcr = it })
+                        Switch(
+                            checked = searchableOcr,
+                            onCheckedChange = { enabled ->
+                                searchableOcr = enabled
+                                persistExportPrefs(nextSearchable = enabled)
+                            }
+                        )
                     }
 
                     if (searchableOcr) {
@@ -1104,18 +1211,47 @@ fun PdfScanScreen(
                         }
                     }
 
-                    Text(stringResource(R.string.pdf_page_size_label), style = MaterialTheme.typography.labelLarge)
+                    // Page Layout Mode (Single page vs 2-in-1 / ID Card A4)
+                    Text(stringResource(R.string.pdf_scan_layout_label), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            PdfPageSize.FIT_IMAGE to R.string.pdf_scan_size_autofit,
-                            PdfPageSize.A4 to R.string.pdf_page_size_a4,
-                            PdfPageSize.LETTER to R.string.pdf_page_size_letter
-                        ).forEach { (sz, labelRes) ->
+                            ScanLayoutMode.SINGLE_PAGE to R.string.pdf_scan_layout_single,
+                            ScanLayoutMode.TWO_IN_ONE to R.string.pdf_scan_layout_two_in_one
+                        ).forEach { (candidate, labelRes) ->
                             FilterChip(
-                                selected = pageSize == sz,
-                                onClick = { pageSize = sz },
+                                selected = layoutMode == candidate,
+                                onClick = {
+                                    layoutMode = candidate
+                                    persistExportPrefs(nextLayout = candidate)
+                                },
                                 label = { Text(stringResource(labelRes)) }
                             )
+                        }
+                    }
+
+                    if (layoutMode == ScanLayoutMode.TWO_IN_ONE) {
+                        Text(
+                            text = stringResource(R.string.pdf_scan_layout_two_in_one_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(stringResource(R.string.pdf_page_size_label), style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                PdfPageSize.FIT_IMAGE to R.string.pdf_scan_size_autofit,
+                                PdfPageSize.A4 to R.string.pdf_page_size_a4,
+                                PdfPageSize.LETTER to R.string.pdf_page_size_letter
+                            ).forEach { (sz, labelRes) ->
+                                FilterChip(
+                                    selected = pageSize == sz,
+                                    onClick = {
+                                        pageSize = sz
+                                        persistExportPrefs(nextPageSize = sz)
+                                    },
+                                    label = { Text(stringResource(labelRes)) }
+                                )
+                            }
                         }
                     }
 
@@ -1128,7 +1264,10 @@ fun PdfScanScreen(
                         ).forEach { (preset, labelRes) ->
                             FilterChip(
                                 selected = qualityPreset == preset,
-                                onClick = { qualityPreset = preset },
+                                onClick = {
+                                    qualityPreset = preset
+                                    persistExportPrefs(nextQuality = preset)
+                                },
                                 label = { Text(stringResource(labelRes)) }
                             )
                         }
@@ -1137,6 +1276,11 @@ fun PdfScanScreen(
             }
 
             // 3. Export CTA
+            val exportSheetCount = if (layoutMode == ScanLayoutMode.TWO_IN_ONE) {
+                (scannedPages.size + 1) / 2
+            } else {
+                scannedPages.size
+            }
             Button(
                 onClick = {
                     val displayFiles = scannedPages.map { it.displayFile }
@@ -1145,9 +1289,11 @@ fun PdfScanScreen(
                     val opts = ScannedPdfOptions(
                         pageSize = pageSize,
                         quality = qualityPreset,
+                        layoutMode = layoutMode,
                         searchableOcr = searchableOcr,
                         ocrLanguage = ocrLanguage
                     )
+                    persistExportPrefs()
                     val safeBase = documentTitle
                         .replace(Regex("""[/\\:*?"<>|]+"""), "_")
                         .trim()
@@ -1168,10 +1314,10 @@ fun PdfScanScreen(
                             },
                             onProgress = onProgress
                         )
-                        val summary = if (opts.searchableOcr) {
-                            "Searchable PDF • ${res.pageCount} page(s)"
-                        } else {
-                            "Scanned ${res.pageCount} page(s)"
+                        val summary = when {
+                            opts.searchableOcr -> "Searchable PDF • ${res.pageCount} page(s)"
+                            opts.layoutMode == ScanLayoutMode.TWO_IN_ONE -> "2-in-1 A4 • ${res.pageCount} sheet(s)"
+                            else -> "Scanned ${res.pageCount} page(s)"
                         }
                         LongJobResult(
                             outputPath = out.absolutePath,
@@ -1182,10 +1328,10 @@ fun PdfScanScreen(
                         )
                     }
                 },
-                enabled = scannedPages.isNotEmpty(),
+                enabled = scannedPages.isNotEmpty() && !applyingHandwritingBoost,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(stringResource(R.string.pdf_scan_export_sheet_title, scannedPages.size))
+                Text(stringResource(R.string.pdf_scan_export_sheet_title, exportSheetCount))
             }
         }
     )
@@ -1229,21 +1375,29 @@ private fun OfflineManualCameraStage(
 
     var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var showShutterFlash by remember { mutableStateOf(false) }
 
     val isCapturing = remember { AtomicBoolean(false) }
     val latestOnCaptured by rememberUpdatedState(onPhotoCaptured)
+    val cameraFocusRequester = remember { FocusRequester() }
 
     fun releaseCameraAndTorch() {
         runCatching { boundCamera?.cameraControl?.enableTorch(false) }
         runCatching { cameraProviderRef?.unbindAll() }
         boundCamera = null
+        previewViewRef = null
         imageCapture = null
         onResetFlashOff()
     }
 
-    // Strict torch/camera teardown on dispose so flashlight NEVER stays stuck on
+    // Strict torch cleanup on ON_PAUSE, ON_STOP, and dispose so flashlight NEVER stays stuck on
+    CameraTorchLifecycleGuard(
+        camera = boundCamera,
+        onForceTorchOff = onResetFlashOff
+    )
+
     DisposableEffect(Unit) {
         onDispose {
             releaseCameraAndTorch()
@@ -1256,7 +1410,7 @@ private fun OfflineManualCameraStage(
             ScannerFlashMode.AUTO -> ImageCapture.FLASH_MODE_AUTO
             ScannerFlashMode.ON -> ImageCapture.FLASH_MODE_ON
         }
-        boundCamera?.cameraControl?.enableTorch(flashMode == ScannerFlashMode.ON)
+        runCatching { boundCamera?.cameraControl?.enableTorch(flashMode == ScannerFlashMode.ON) }
     }
 
     fun snapManualShutter() {
@@ -1285,16 +1439,55 @@ private fun OfflineManualCameraStage(
         )
     }
 
+    // Hardware Volume-Down shutter while camera screen is active (consumes key event so volume does not change)
+    val mainActivity = remember(context) { context.findActivity() as? MainActivity }
+    val latestHasPermission by rememberUpdatedState(hasCameraPermission)
+    DisposableEffect(mainActivity, lifecycleOwner) {
+        if (mainActivity != null) {
+            mainActivity.volumeDownShutterHandler = {
+                if (latestHasPermission && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    snapManualShutter()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        onDispose {
+            if (mainActivity != null) {
+                mainActivity.volumeDownShutterHandler = null
+            }
+        }
+    }
+
+    LaunchedEffect(hasCameraPermission) {
+        if (hasCameraPermission) {
+            runCatching { cameraFocusRequester.requestFocus() }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(ScannerDarkBg)
-            .systemBarsPadding()
+            .focusRequester(cameraFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.key == Key.VolumeDown && hasCameraPermission) {
+                    if (keyEvent.type == KeyEventType.KeyDown) {
+                        snapManualShutter()
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
     ) {
-        // Top bar: Close, Manual badge, Flash toggle
+        // Top bar: Close, Manual badge, Flash toggle (padded cleanly below status bar)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -1351,7 +1544,7 @@ private fun OfflineManualCameraStage(
             }
         }
 
-        // CameraX Preview with shared ViewPort (Preview + ImageCapture match 1:1, manual shutter only)
+        // CameraX Preview with shared ViewPort + Pro Camera Controls (Tap-to-Focus, Exposure, Pinch-to-Zoom)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1365,6 +1558,7 @@ private fun OfflineManualCameraStage(
                         val previewView = PreviewView(ctx).apply {
                             scaleType = PreviewView.ScaleType.FILL_CENTER
                         }
+                        previewViewRef = previewView
                         val boundFlag = AtomicBoolean(false)
 
                         fun bindCamera() {
@@ -1410,6 +1604,12 @@ private fun OfflineManualCameraStage(
                     modifier = Modifier.fillMaxSize()
                 )
 
+                ProCameraInteractiveOverlay(
+                    camera = boundCamera,
+                    previewView = previewViewRef,
+                    modifier = Modifier.fillMaxSize()
+                )
+
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showShutterFlash,
                     enter = fadeIn(),
@@ -1447,11 +1647,12 @@ private fun OfflineManualCameraStage(
             }
         }
 
-        // Bottom Camera Bar: Gallery | Manual Shutter | Stack Thumbnail + Count
+        // Bottom Camera Bar: Gallery | Manual Shutter | Stack Thumbnail + Count (padded above system nav bar)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(ScannerSurfaceDark)
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -1588,12 +1789,12 @@ private fun OfflineFullScreenCropStage(
         modifier = Modifier
             .fillMaxSize()
             .background(ScannerDarkBg)
-            .systemBarsPadding()
     ) {
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -1633,7 +1834,7 @@ private fun OfflineFullScreenCropStage(
             }
         }
 
-        // Fixed Bottom Action Bar
+        // Fixed Bottom Action Bar (padded above system nav bar)
         Surface(
             color = ScannerSurfaceDark,
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
@@ -1642,6 +1843,7 @@ private fun OfflineFullScreenCropStage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceAround
@@ -1912,6 +2114,7 @@ private fun filterLabelRes(filter: ScanFilter): Int = when (filter) {
     ScanFilter.ORIGINAL -> R.string.pdf_scan_filter_original
     ScanFilter.LIGHTEN -> R.string.pdf_scan_filter_lighten
     ScanFilter.MAGIC_COLOR -> R.string.pdf_scan_filter_magic
+    ScanFilter.HANDWRITING_BOOST -> R.string.pdf_scan_filter_handwriting
     ScanFilter.GRAYSCALE -> R.string.pdf_scan_filter_gray
     ScanFilter.BLACK_AND_WHITE -> R.string.pdf_scan_filter_bw
 }
