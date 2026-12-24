@@ -1,0 +1,411 @@
+package com.pdflab.app.engine.pdf
+
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import com.tom_roush.pdfbox.pdmodel.font.PDFont
+import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+data class PageEditSpec(
+    val originalIndex: Int,
+    val extraRotationDegrees: Int = 0
+)
+
+enum class PageNumberPosition {
+    BOTTOM_CENTER,
+    BOTTOM_END,
+    BOTTOM_START,
+    TOP_CENTER,
+    TOP_END,
+    TOP_START
+}
+
+enum class PageNumberFormat {
+    NUMBER_ONLY,
+    NUMBER_OF_TOTAL,
+    PAGE_X_OF_Y
+}
+
+data class PageNumberOptions(
+    val position: PageNumberPosition = PageNumberPosition.BOTTOM_CENTER,
+    val format: PageNumberFormat = PageNumberFormat.NUMBER_OF_TOTAL,
+    val startNumber: Int = 1,
+    val fontSize: Float = 11f,
+    val marginPt: Float = 28f
+)
+
+data class ExtractImagesResult(
+    val imageCount: Int,
+    val outputFile: File,
+    val mimeType: String
+)
+
+object PdfCoreEngine {
+
+    private fun tempMemory(): MemoryUsageSetting = MemoryUsageSetting.setupTempFileOnly()
+
+    fun getPageCount(pdfFile: File, password: String = ""): Int {
+        PDDocument.load(pdfFile, password, tempMemory()).use { doc ->
+            return doc.numberOfPages
+        }
+    }
+
+    /**
+     * Parses human-friendly 1-based range strings like "1-3, 5, 8-10" into 0-based page indices.
+     */
+    fun parsePageRanges(spec: String, totalPages: Int): List<Int> {
+        require(totalPages > 0) { "PDF has no pages" }
+        val trimmed = spec.trim()
+        if (trimmed.isEmpty()) return (0 until totalPages).toList()
+        val result = mutableListOf<Int>()
+        for (part in trimmed.split(",")) {
+            val token = part.trim()
+            if (token.isEmpty()) continue
+            if ("-" in token) {
+                val bounds = token.split("-")
+                require(bounds.size == 2) { "Invalid range: $token" }
+                val start = bounds[0].trim().toIntOrNull()
+                    ?: throw IllegalArgumentException("Invalid page number in $token")
+                val end = bounds[1].trim().toIntOrNull()
+                    ?: throw IllegalArgumentException("Invalid page number in $token")
+                require(start in 1..totalPages && end in 1..totalPages && start <= end) {
+                    "Range $token out of bounds (1-$totalPages)"
+                }
+                for (p in start..end) result.add(p - 1)
+            } else {
+                val page = token.toIntOrNull()
+                    ?: throw IllegalArgumentException("Invalid page number: $token")
+                require(page in 1..totalPages) {
+                    "Page $page out of bounds (1-$totalPages)"
+                }
+                result.add(page - 1)
+            }
+        }
+        require(result.isNotEmpty()) { "No valid pages selected" }
+        return result
+    }
+
+    suspend fun merge(
+        inputs: List<File>,
+        output: File,
+        onProgress: (Float) -> Unit = {}
+    ): Int {
+        require(inputs.size >= 2) { "Select at least two PDF files to merge" }
+        val merger = PDFMergerUtility()
+        merger.destinationFileName = output.absolutePath
+        var totalPages = 0
+        inputs.forEachIndexed { idx, file ->
+            currentCoroutineContext().ensureActive()
+            PDDocument.load(file, tempMemory()).use { doc ->
+                totalPages += doc.numberOfPages
+            }
+            merger.addSource(file)
+            onProgress(((idx + 1).toFloat() / (inputs.size + 1).toFloat()) * 0.7f)
+        }
+        currentCoroutineContext().ensureActive()
+        merger.mergeDocuments(tempMemory())
+        onProgress(1f)
+        return totalPages
+    }
+
+    suspend fun splitByRanges(
+        input: File,
+        rangeSpec: String,
+        output: File,
+        onProgress: (Float) -> Unit = {}
+    ): Int {
+        PDDocument.load(input, tempMemory()).use { src ->
+            val indices = parsePageRanges(rangeSpec, src.numberOfPages)
+            PDDocument(tempMemory()).use { out ->
+                indices.forEachIndexed { i, pageIndex ->
+                    currentCoroutineContext().ensureActive()
+                    out.importPage(src.getPage(pageIndex))
+                    onProgress((i + 1).toFloat() / indices.size.toFloat())
+                }
+                out.save(output)
+            }
+            return indices.size
+        }
+    }
+
+    suspend fun splitEveryNPages(
+        input: File,
+        pagesPerChunk: Int,
+        workDir: File,
+        outputZip: File,
+        onProgress: (Float) -> Unit = {}
+    ): Int {
+        require(pagesPerChunk >= 1) { "Pages per split must be at least 1" }
+        val chunksDir = File(workDir, "split_chunks").apply { mkdirs() }
+        val chunkFiles = mutableListOf<File>()
+        PDDocument.load(input, tempMemory()).use { src ->
+            val total = src.numberOfPages
+            require(total > 0) { "PDF has no pages" }
+            val numChunks = (total + pagesPerChunk - 1) / pagesPerChunk
+            for (chunkIndex in 0 until numChunks) {
+                currentCoroutineContext().ensureActive()
+                val start = chunkIndex * pagesPerChunk
+                val end = minOf(start + pagesPerChunk, total)
+                val chunkFile = File(chunksDir, "part_${chunkIndex + 1}_p${start + 1}-${end}.pdf")
+                PDDocument(tempMemory()).use { chunkDoc ->
+                    for (p in start until end) {
+                        chunkDoc.importPage(src.getPage(p))
+                    }
+                    chunkDoc.save(chunkFile)
+                }
+                chunkFiles += chunkFile
+                onProgress(((chunkIndex + 1).toFloat() / numChunks.toFloat()) * 0.85f)
+            }
+        }
+        zipFiles(chunkFiles, outputZip)
+        onProgress(1f)
+        return chunkFiles.size
+    }
+
+    suspend fun organizePages(
+        input: File,
+        specs: List<PageEditSpec>,
+        output: File,
+        onProgress: (Float) -> Unit = {}
+    ): Int {
+        require(specs.isNotEmpty()) { "Keep at least one page in the document" }
+        PDDocument.load(input, tempMemory()).use { src ->
+            PDDocument(tempMemory()).use { out ->
+                specs.forEachIndexed { idx, spec ->
+                    currentCoroutineContext().ensureActive()
+                    require(spec.originalIndex in 0 until src.numberOfPages) {
+                        "Invalid page index ${spec.originalIndex}"
+                    }
+                    val imported = out.importPage(src.getPage(spec.originalIndex))
+                    val normalizedRotation = ((imported.rotation + spec.extraRotationDegrees) % 360 + 360) % 360
+                    imported.rotation = normalizedRotation
+                    onProgress((idx + 1).toFloat() / specs.size.toFloat())
+                }
+                out.save(output)
+            }
+        }
+        return specs.size
+    }
+
+    suspend fun protect(
+        input: File,
+        userPassword: String,
+        ownerPassword: String,
+        output: File,
+        onProgress: (Float) -> Unit = {}
+    ) {
+        require(userPassword.isNotBlank()) { "Password cannot be empty" }
+        currentCoroutineContext().ensureActive()
+        onProgress(0.2f)
+        PDDocument.load(input, tempMemory()).use { doc ->
+            val effectiveOwner = ownerPassword.ifBlank { userPassword }
+            val accessPermission = AccessPermission()
+            val policy = StandardProtectionPolicy(effectiveOwner, userPassword, accessPermission).apply {
+                encryptionKeyLength = 256
+                permissions = accessPermission
+            }
+            currentCoroutineContext().ensureActive()
+            onProgress(0.6f)
+            doc.protect(policy)
+            doc.save(output)
+        }
+        onProgress(1f)
+    }
+
+    suspend fun unlock(
+        input: File,
+        password: String,
+        output: File,
+        onProgress: (Float) -> Unit = {}
+    ) {
+        currentCoroutineContext().ensureActive()
+        onProgress(0.3f)
+        PDDocument.load(input, password, tempMemory()).use { doc ->
+            doc.isAllSecurityToBeRemoved = true
+            currentCoroutineContext().ensureActive()
+            onProgress(0.75f)
+            doc.save(output)
+        }
+        onProgress(1f)
+    }
+
+    suspend fun addPageNumbers(
+        input: File,
+        options: PageNumberOptions,
+        output: File,
+        fontStreamProvider: (() -> InputStream)? = null,
+        onProgress: (Float) -> Unit = {}
+    ): Int {
+        PDDocument.load(input, tempMemory()).use { doc ->
+            val total = doc.numberOfPages
+            val font: PDFont = fontStreamProvider?.let { provider ->
+                runCatching {
+                    provider().use { stream -> PDType0Font.load(doc, stream) }
+                }.getOrNull()
+            } ?: PDType1Font.HELVETICA
+
+            for (i in 0 until total) {
+                currentCoroutineContext().ensureActive()
+                val page = doc.getPage(i)
+                val box = page.cropBox ?: page.mediaBox
+                val pageNum = options.startNumber + i
+                val totalNum = options.startNumber + total - 1
+                val label = when (options.format) {
+                    PageNumberFormat.NUMBER_ONLY -> "$pageNum"
+                    PageNumberFormat.NUMBER_OF_TOTAL -> "$pageNum / $totalNum"
+                    PageNumberFormat.PAGE_X_OF_Y -> "Page $pageNum of $totalNum"
+                }
+                val textWidth = font.getStringWidth(label) / 1000f * options.fontSize
+                val x = when (options.position) {
+                    PageNumberPosition.BOTTOM_START, PageNumberPosition.TOP_START ->
+                        box.lowerLeftX + options.marginPt
+                    PageNumberPosition.BOTTOM_END, PageNumberPosition.TOP_END ->
+                        box.upperRightX - options.marginPt - textWidth
+                    PageNumberPosition.BOTTOM_CENTER, PageNumberPosition.TOP_CENTER ->
+                        box.lowerLeftX + (box.width - textWidth) / 2f
+                }
+                val y = when (options.position) {
+                    PageNumberPosition.TOP_START, PageNumberPosition.TOP_CENTER, PageNumberPosition.TOP_END ->
+                        box.upperRightY - options.marginPt
+                    PageNumberPosition.BOTTOM_START, PageNumberPosition.BOTTOM_CENTER, PageNumberPosition.BOTTOM_END ->
+                        box.lowerLeftY + options.marginPt
+                }
+
+                PDPageContentStream(
+                    doc,
+                    page,
+                    PDPageContentStream.AppendMode.APPEND,
+                    true,
+                    true
+                ).use { cs ->
+                    cs.beginText()
+                    cs.setFont(font, options.fontSize)
+                    cs.setNonStrokingColor(60f / 255f, 68f / 255f, 64f / 255f)
+                    cs.newLineAtOffset(x, y)
+                    cs.showText(label)
+                    cs.endText()
+                }
+                onProgress((i + 1).toFloat() / total.toFloat())
+            }
+            doc.save(output)
+            return total
+        }
+    }
+
+    suspend fun extractText(
+        input: File,
+        outputTxt: File,
+        onProgress: (Float) -> Unit = {}
+    ): String {
+        val builder = StringBuilder()
+        PDDocument.load(input, tempMemory()).use { doc ->
+            val total = doc.numberOfPages
+            val stripper = PDFTextStripper()
+            for (pageNum in 1..total) {
+                currentCoroutineContext().ensureActive()
+                stripper.startPage = pageNum
+                stripper.endPage = pageNum
+                val text = stripper.getText(doc).trim()
+                if (total > 1) {
+                    builder.append("--- Page $pageNum ---\n")
+                }
+                builder.append(text).append("\n\n")
+                onProgress(pageNum.toFloat() / total.coerceAtLeast(1).toFloat())
+            }
+        }
+        val finalText = builder.toString().trim()
+        outputTxt.writeText(finalText, Charsets.UTF_8)
+        return finalText
+    }
+
+    suspend fun extractEmbeddedImages(
+        input: File,
+        workDir: File,
+        outputZip: File,
+        onProgress: (Float) -> Unit = {}
+    ): ExtractImagesResult {
+        val imgDir = File(workDir, "extracted_images").apply { mkdirs() }
+        val extracted = mutableListOf<File>()
+        PDDocument.load(input, tempMemory()).use { doc ->
+            val total = doc.numberOfPages.coerceAtLeast(1)
+            var counter = 0
+            for (pageIdx in 0 until doc.numberOfPages) {
+                currentCoroutineContext().ensureActive()
+                val resources = doc.getPage(pageIdx).resources ?: continue
+                for (name: COSName in resources.xObjectNames) {
+                    currentCoroutineContext().ensureActive()
+                    val xObj = runCatching { resources.getXObject(name) }.getOrNull()
+                    if (xObj is PDImageXObject) {
+                        counter++
+                        val suffix = xObj.suffix?.lowercase().orEmpty()
+                        if (suffix == "jpg" || suffix == "jpeg") {
+                            val outFile = File(imgDir, "image_${counter}_p${pageIdx + 1}.jpg")
+                            xObj.createInputStream().use { stream ->
+                                outFile.outputStream().use { out -> stream.copyTo(out) }
+                            }
+                            extracted += outFile
+                        } else {
+                            val bitmap = runCatching { xObj.image }.getOrNull()
+                            if (bitmap != null) {
+                                val outFile = File(imgDir, "image_${counter}_p${pageIdx + 1}.png")
+                                outFile.outputStream().use { out ->
+                                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                                }
+                                bitmap.recycle()
+                                extracted += outFile
+                            }
+                        }
+                    }
+                }
+                onProgress(((pageIdx + 1).toFloat() / total.toFloat()) * 0.85f)
+            }
+        }
+
+        if (extracted.isEmpty()) {
+            onProgress(1f)
+            return ExtractImagesResult(0, outputZip, "application/zip")
+        }
+        if (extracted.size == 1) {
+            val single = extracted.first()
+            val mime = if (single.extension.equals("jpg", true)) "image/jpeg" else "image/png"
+            onProgress(1f)
+            return ExtractImagesResult(1, single, mime)
+        }
+        zipFiles(extracted, outputZip)
+        onProgress(1f)
+        return ExtractImagesResult(extracted.size, outputZip, "application/zip")
+    }
+
+    internal suspend fun zipFiles(files: List<File>, outputZip: File) {
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(outputZip))).use { zos ->
+            val buffer = ByteArray(64 * 1024)
+            for (file in files) {
+                currentCoroutineContext().ensureActive()
+                zos.putNextEntry(ZipEntry(file.name))
+                file.inputStream().use { input ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        zos.write(buffer, 0, read)
+                    }
+                }
+                zos.closeEntry()
+            }
+        }
+    }
+}

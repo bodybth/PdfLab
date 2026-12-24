@@ -1,0 +1,232 @@
+package com.pdflab.app.engine.pdf
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import androidx.test.core.app.ApplicationProvider
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PdfVisualAndScanEngineTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        PDFBoxResourceLoader.init(context)
+    }
+
+    private fun createHighResImagePdf(name: String): File {
+        val file = File(tempFolder.root, name)
+        val w = 1200
+        val h = 900
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val rng = java.util.Random(42)
+        val row = IntArray(w)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val r = ((x * 255 / w) + rng.nextInt(32)).coerceAtMost(255)
+                val g = ((y * 255 / h) + rng.nextInt(32)).coerceAtMost(255)
+                val b = (((x + y) * 127 / (w + h)) + rng.nextInt(40)).coerceAtMost(255)
+                row[x] = Color.rgb(r, g, b)
+            }
+            bmp.setPixels(row, 0, w, 0, y, w, 1)
+        }
+        PDDocument().use { doc ->
+            val page = PDPage(PDRectangle.A4)
+            doc.addPage(page)
+            val xObj = LosslessFactory.createFromImage(doc, bmp)
+            PDPageContentStream(doc, page).use { cs ->
+                cs.drawImage(xObj, 20f, 20f, 550f, 412f)
+            }
+            doc.save(file)
+        }
+        bmp.recycle()
+        return file
+    }
+
+    private fun createBlankPdf(name: String, pageCount: Int): File {
+        val file = File(tempFolder.root, name)
+        PDDocument().use { doc ->
+            repeat(pageCount) { doc.addPage(PDPage(PDRectangle.A4)) }
+            doc.save(file)
+        }
+        return file
+    }
+
+    @Test
+    fun compressReencodesAndReducesImageHeavyPdf() = runTest {
+        val src = createHighResImagePdf("heavy.pdf")
+        val out = File(tempFolder.root, "compressed.pdf")
+
+        val res = PdfVisualEngine.compress(src, PdfCompressionPreset.HIGH_COMPRESSION, out)
+
+        assertTrue(out.exists())
+        assertEquals(1, res.reencodedImages)
+        assertEquals(1, PdfCoreEngine.getPageCount(out))
+        assertTrue(
+            "Expected compressed size (${res.compressedBytes}) < original (${res.originalBytes})",
+            res.compressedBytes < res.originalBytes
+        )
+    }
+
+    @Test
+    fun watermarkSupportsArabicAndLatinText() = runTest {
+        val src = createBlankPdf("wm_src.pdf", 2)
+        val out = File(tempFolder.root, "wm_out.pdf")
+
+        val pages = PdfVisualEngine.watermark(
+            input = src,
+            options = WatermarkOptions(
+                text = "سري للغاية — CONFIDENTIAL",
+                opacity = 0.35f,
+                rotationDegrees = -30f,
+                position = WatermarkPosition.TILED
+            ),
+            output = out
+        )
+
+        assertEquals(2, pages)
+        PDDocument.load(out).use { doc ->
+            assertEquals(2, doc.numberOfPages)
+            assertTrue(doc.getPage(0).resources.xObjectNames.iterator().hasNext())
+        }
+    }
+
+    @Test
+    fun signPdfEmbedsSignatureOnTargetPage() = runTest {
+        val src = createBlankPdf("sign_src.pdf", 2)
+        val out = File(tempFolder.root, "signed.pdf")
+        val sig = Bitmap.createBitmap(300, 120, Bitmap.Config.ARGB_8888).apply {
+            val c = Canvas(this)
+            c.drawColor(Color.TRANSPARENT)
+            c.drawLine(20f, 90f, 280f, 30f, Paint().apply {
+                color = Color.BLACK
+                strokeWidth = 8f
+            })
+        }
+
+        PdfVisualEngine.signPdf(
+            input = src,
+            signatureBitmap = sig,
+            options = SignPlacementOptions(pageIndex = 1, xFraction = 0.5f, yFraction = 0.15f, widthFraction = 0.35f),
+            output = out
+        )
+        sig.recycle()
+
+        PDDocument.load(out).use { doc ->
+            assertEquals(2, doc.numberOfPages)
+            assertTrue(doc.getPage(1).resources.xObjectNames.iterator().hasNext())
+        }
+    }
+
+    @Test
+    fun imagesToPdfCreatesMultiPagePdfFromRealImages() = runTest {
+        val img1 = File(tempFolder.root, "photo1.png")
+        val img2 = File(tempFolder.root, "photo2.jpg")
+        Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(90, 120, 105))
+            img1.outputStream().use { compress(Bitmap.CompressFormat.PNG, 100, it) }
+            recycle()
+        }
+        Bitmap.createBitmap(300, 500, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(65, 80, 95))
+            img2.outputStream().use { compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            recycle()
+        }
+
+        val out = File(tempFolder.root, "from_images.pdf")
+        val pages = PdfVisualEngine.imagesToPdf(
+            images = listOf(img1, img2),
+            options = ImagesToPdfOptions(pageSize = PdfPageSize.A4),
+            output = out
+        )
+
+        assertEquals(2, pages)
+        assertEquals(2, PdfCoreEngine.getPageCount(out))
+    }
+
+    @Test
+    fun pdfToImagesRendersSingleAndMultiPageOutputs() = runTest {
+        val src = createBlankPdf("render_src.pdf", 2)
+        val workDir = File(tempFolder.root, "render_work").apply { mkdirs() }
+        val outZip = File(tempFolder.root, "rendered.zip")
+
+        val singleRes = PdfVisualEngine.pdfToImages(
+            input = src,
+            options = PdfToImagesOptions(format = PdfImageFormat.PNG, dpi = 100, pageRangeSpec = "1"),
+            workDir = workDir,
+            outputZip = outZip
+        )
+        assertEquals(1, singleRes.renderedCount)
+        assertEquals("image/png", singleRes.mimeType)
+        assertTrue(singleRes.outputFile.exists() && singleRes.outputFile.length() > 0)
+
+        val multiRes = PdfVisualEngine.pdfToImages(
+            input = src,
+            options = PdfToImagesOptions(format = PdfImageFormat.JPEG, dpi = 100, pageRangeSpec = "1-2"),
+            workDir = workDir,
+            outputZip = outZip
+        )
+        assertEquals(2, multiRes.renderedCount)
+        assertEquals("application/zip", multiRes.mimeType)
+        assertTrue(multiRes.outputFile.exists() && multiRes.outputFile.length() > 0)
+    }
+
+    @Test
+    fun documentScanDetectsWarpsFiltersAndExportsPdf() = runTest {
+        // Synthetic document photo: dark desk with a white page in the center
+        val photo = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(photo)
+        canvas.drawColor(Color.rgb(40, 44, 42))
+        canvas.drawRect(80f, 100f, 520f, 700f, Paint().apply { color = Color.WHITE })
+        canvas.drawRect(140f, 180f, 460f, 210f, Paint().apply { color = Color.rgb(30, 30, 30) })
+
+        val quad = DocumentScanEngine.suggestDocumentQuad(photo)
+        assertTrue(quad.topLeft.x < quad.topRight.x)
+        assertTrue(quad.topLeft.y < quad.bottomLeft.y)
+
+        val warped = DocumentScanEngine.perspectiveWarp(photo, quad, maxOutputEdge = 800)
+        assertTrue(warped.width >= 64 && warped.height >= 64)
+
+        val scanFiles = mutableListOf<File>()
+        ScanFilter.entries.forEach { filter ->
+            val filtered = DocumentScanEngine.applyFilter(warped, filter)
+            assertNotNull(filtered)
+            assertEquals(warped.width, filtered.width)
+            val f = File(tempFolder.root, "scan_${filter.name}.jpg")
+            f.outputStream().use { filtered.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            filtered.recycle()
+            scanFiles += f
+        }
+        warped.recycle()
+        photo.recycle()
+
+        val scannedPdf = File(tempFolder.root, "scanned.pdf")
+        val pages = PdfVisualEngine.imagesToPdf(scanFiles, ImagesToPdfOptions(PdfPageSize.A4), scannedPdf)
+        assertEquals(ScanFilter.entries.size, pages)
+        assertEquals(ScanFilter.entries.size, PdfCoreEngine.getPageCount(scannedPdf))
+    }
+}
