@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PdfLab</string>
+    <string name="home_subtitle">Offline document, image, and file studio</string>
+    <string name="offline_badge">100% offline</string>
+    <string name="search_tools_hint">Search tools…</string>
+    <string name="favorites_title">Favorites</string>
+    <string name="categories_title">Categories</string>
+    <string name="search_results_title">Matching tools</string>
+    <string name="no_matching_tools">No tools match your search.</string>
+    <string name="category_pdf">PDF</string>
+    <string name="category_pdf_desc">Merge, split, organize, compress, sign, and scan</string>
+    <string name="category_image">Image</string>
+    <string name="category_image_desc">Convert, resize, crop, collage, strip EXIF, and OCR</string>
+    <string name="category_convert">Convert</string>
+    <string name="category_convert_desc">Docs to PDF, spreadsheets, audio/video, and ZIP</string>
+    <string name="category_empty_hint">Tools in this category will appear as phases land.</string>
+    <string name="tools_count_format">%1$d tools</string>
+    <string name="theme_toggle_cd">Switch theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="back_cd">Back</string>
+    <string name="favorite_add_cd">Add to favorites</string>
+    <string name="favorite_remove_cd">Remove from favorites</string>
+    <string name="clear_search_cd">Clear search</string>
+
+    <!-- Shared 4-step tool flow -->
+    <string name="step_pick">Pick</string>
+    <string name="step_options">Options</string>
+    <string name="step_run">Run</string>
+    <string name="step_result">Result</string>
+    <string name="action_pick_file">Choose file</string>
+    <string name="action_pick_files">Choose files</string>
+    <string name="action_add_more">Add more</string>
+    <string name="action_run">Run tool</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_open">Open</string>
+    <string name="action_share">Share</string>
+    <string name="action_save">Save copy</string>
+    <string name="action_run_again">Run again</string>
+    <string name="action_retry">Try again</string>
+    <string name="status_processing">Working locally…</string>
+    <string name="status_saved">Saved copy successfully</string>
+    <string name="status_cancelled">Operation cancelled</string>
+    <string name="status_no_app_to_open">No app installed can open this file type</string>
+    <string name="originals_safe_note">Originals are never overwritten.</string>
+    <string name="error_generic">Something went wrong while processing the file.</string>
+</resources>

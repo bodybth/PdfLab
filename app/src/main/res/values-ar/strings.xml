@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PdfLab</string>
+    <string name="home_subtitle">أدوات المستندات والصور والملفات دون إنترنت</string>
+    <string name="offline_badge">يعمل دون إنترنت 100%</string>
+    <string name="search_tools_hint">ابحث عن أداة…</string>
+    <string name="favorites_title">المفضلة</string>
+    <string name="categories_title">الفئات</string>
+    <string name="search_results_title">الأدوات المطابقة</string>
+    <string name="no_matching_tools">لا توجد أدوات تطابق بحثك.</string>
+    <string name="category_pdf">PDF</string>
+    <string name="category_pdf_desc">دمج، تقسيم، ترتيب، ضغط، توقيع، ومسح ضوئي</string>
+    <string name="category_image">الصور</string>
+    <string name="category_image_desc">تحويل، تغيير الحجم، قص، كولاج، إزالة EXIF، وقراءة النص</string>
+    <string name="category_convert">التحويل</string>
+    <string name="category_convert_desc">مستندات إلى PDF، جداول، صوت وفيديو، وملفات ZIP</string>
+    <string name="category_empty_hint">ستظهر أدوات هذه الفئة مع اكتمال المراحل.</string>
+    <string name="tools_count_format">%1$d أدوات</string>
+    <string name="theme_toggle_cd">تبديل المظهر</string>
+    <string name="theme_system">النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+    <string name="back_cd">رجوع</string>
+    <string name="favorite_add_cd">إضافة إلى المفضلة</string>
+    <string name="favorite_remove_cd">إزالة من المفضلة</string>
+    <string name="clear_search_cd">مسح البحث</string>
+
+    <!-- Shared 4-step tool flow -->
+    <string name="step_pick">اختيار</string>
+    <string name="step_options">خيارات</string>
+    <string name="step_run">تشغيل</string>
+    <string name="step_result">النتيجة</string>
+    <string name="action_pick_file">اختر ملفاً</string>
+    <string name="action_pick_files">اختر ملفات</string>
+    <string name="action_add_more">إضافة المزيد</string>
+    <string name="action_run">تشغيل الأداة</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_open">فتح</string>
+    <string name="action_share">مشاركة</string>
+    <string name="action_save">حفظ نسخة</string>
+    <string name="action_run_again">تشغيل مجدداً</string>
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="status_processing">جارٍ المعالجة محلياً…</string>
+    <string name="status_saved">تم حفظ النسخة بنجاح</string>
+    <string name="status_cancelled">تم إلغاء العملية</string>
+    <string name="status_no_app_to_open">لا يوجد تطبيق مثبّت لفتح هذا النوع من الملفات</string>
+    <string name="originals_safe_note">لا يتم تعديل الملفات الأصلية مطلقاً.</string>
+    <string name="error_generic">حدث خطأ أثناء معالجة الملف.</string>
+</resources>
