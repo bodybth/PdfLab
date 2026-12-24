@@ -198,4 +198,36 @@
     <string name="img_ocr_lang_both">الإنجليزية + العربية</string>
     <string name="img_ocr_preprocess">تحسين التباين قبل قراءة النص</string>
     <string name="img_ocr_empty">لم يتم التعرف على نص في هذه الصورة.</string>
+
+    <!-- Phase 4: Conversion Tools -->
+    <string name="tool_conv_txt_pdf_title">نص إلى PDF</string>
+    <string name="tool_conv_txt_pdf_desc">تحويل النص العادي (عربي أو إنجليزي) إلى ملف PDF مقسّم لصفحات</string>
+    <string name="tool_conv_md_pdf_title">Markdown إلى PDF</string>
+    <string name="tool_conv_md_pdf_desc">تحويل ملفات Markdown مع العناوين والقوائم والجداول إلى PDF</string>
+    <string name="tool_conv_html_pdf_title">HTML إلى PDF</string>
+    <string name="tool_conv_html_pdf_desc">تحويل ملف HTML محلي إلى PDF دون إنترنت</string>
+    <string name="tool_conv_table_title">CSV / JSON / XLSX</string>
+    <string name="tool_conv_table_desc">تحويل الجداول بين صيغ CSV وJSON وExcel XLSX</string>
+    <string name="tool_conv_media_title">تحويل الصوت والفيديو</string>
+    <string name="tool_conv_media_desc">تحويل الوسائط إلى الصيغ التي تدعمها ترميزات جهازك فقط</string>
+    <string name="tool_conv_extract_audio_title">استخراج الصوت</string>
+    <string name="tool_conv_extract_audio_desc">فصل الصوت عن الفيديو باستخدام Media3</string>
+    <string name="tool_conv_zip_create_title">إنشاء ملف ZIP</string>
+    <string name="tool_conv_zip_create_desc">ضغط ملف أو أكثر داخل أرشيف ZIP قياسي</string>
+    <string name="tool_conv_zip_extract_title">استخراج ملف ZIP</string>
+    <string name="tool_conv_zip_extract_desc">معاينة واستخراج محتويات ملف ZIP بأمان</string>
+
+    <!-- Conversion option labels -->
+    <string name="conv_font_size_label">حجم الخط (%1$d نقطة)</string>
+    <string name="conv_html_offline_note">الصور والروابط الخارجية محجوبة لأن التطبيق يعمل دون إنترنت 100%.</string>
+    <string name="conv_target_format">الصيغة المطلوبة</string>
+    <string name="conv_csv_delimiter">فاصل CSV</string>
+    <string name="conv_media_supported_formats">صيغ الإخراج المدعومة على جهازك</string>
+    <string name="conv_media_no_codecs">لم يتم العثور على ترميز مدعوم على هذا الجهاز.</string>
+    <string name="conv_zip_level">مستوى الضغط</string>
+    <string name="conv_zip_store">دون ضغط (الأسرع)</string>
+    <string name="conv_zip_balanced">متوازن</string>
+    <string name="conv_zip_max">أقصى ضغط</string>
+    <string name="conv_zip_entries_summary">محتويات الأرشيف (%1$d ملفات)</string>
+    <string name="conv_zip_save_entry">حفظ الملف</string>
 </resources>

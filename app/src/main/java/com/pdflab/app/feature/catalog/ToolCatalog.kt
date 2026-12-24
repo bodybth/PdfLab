@@ -4,27 +4,34 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Merge
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Reorder
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.pdflab.app.R
 
@@ -64,6 +71,15 @@ object ToolIds {
     const val IMG_WATERMARK = "img_watermark"
     const val IMG_COLLAGE = "img_collage"
     const val IMG_OCR = "img_ocr"
+
+    const val CONV_TXT_PDF = "conv_txt_pdf"
+    const val CONV_MD_PDF = "conv_md_pdf"
+    const val CONV_HTML_PDF = "conv_html_pdf"
+    const val CONV_TABLE = "conv_table"
+    const val CONV_MEDIA = "conv_media"
+    const val CONV_EXTRACT_AUDIO = "conv_extract_audio"
+    const val CONV_ZIP_CREATE = "conv_zip_create"
+    const val CONV_ZIP_EXTRACT = "conv_zip_extract"
 }
 
 data class ToolDefinition(
@@ -304,6 +320,86 @@ object ToolCatalog {
             keywords = listOf("ocr", "text", "arabic", "english", "scan text", "قراءة النص"),
             icon = Icons.Rounded.TextFields,
             acceptedMimeTypes = listOf("image/*")
+        ),
+        // Phase 4: Conversion tools
+        ToolDefinition(
+            id = ToolIds.CONV_TXT_PDF,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_conv_txt_pdf_title,
+            descriptionRes = R.string.tool_conv_txt_pdf_desc,
+            keywords = listOf("txt", "text", "pdf", "document", "نص"),
+            icon = Icons.Rounded.Description,
+            acceptedMimeTypes = listOf("text/plain", "*/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.CONV_MD_PDF,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_conv_md_pdf_title,
+            descriptionRes = R.string.tool_conv_md_pdf_desc,
+            keywords = listOf("markdown", "md", "pdf", "document"),
+            icon = Icons.Rounded.Code,
+            acceptedMimeTypes = listOf("text/markdown", "text/plain", "*/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.CONV_HTML_PDF,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_conv_html_pdf_title,
+            descriptionRes = R.string.tool_conv_html_pdf_desc,
+            keywords = listOf("html", "webpage", "pdf"),
+            icon = Icons.Rounded.Code,
+            acceptedMimeTypes = listOf("text/html", "*/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.CONV_TABLE,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_conv_table_title,
+            descriptionRes = R.string.tool_conv_table_desc,
+            keywords = listOf("csv", "json", "xlsx", "excel", "spreadsheet", "table", "جداول"),
+            icon = Icons.Rounded.TableChart,
+            acceptedMimeTypes = listOf(
+                "text/csv",
+                "text/comma-separated-values",
+                "application/json",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "*/*"
+            )
+        ),
+        ToolDefinition(
+            id = ToolIds.CONV_MEDIA,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_conv_media_title,
+            descriptionRes = R.string.tool_conv_media_desc,
+            keywords = listOf("video", "audio", "mp4", "m4a", "aac", "hevc", "media3", "فيديو", "صوت"),
+            icon = Icons.Rounded.VideoFile,
+            acceptedMimeTypes = listOf("video/*", "audio/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.CONV_EXTRACT_AUDIO,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_conv_extract_audio_title,
+            descriptionRes = R.string.tool_conv_extract_audio_desc,
+            keywords = listOf("extract audio", "video to audio", "m4a", "aac", "استخراج الصوت"),
+            icon = Icons.Rounded.MusicNote,
+            acceptedMimeTypes = listOf("video/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.CONV_ZIP_CREATE,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_conv_zip_create_title,
+            descriptionRes = R.string.tool_conv_zip_create_desc,
+            keywords = listOf("zip", "archive", "compress", "bundle", "ضغط ملفات"),
+            icon = Icons.Rounded.FolderZip,
+            acceptedMimeTypes = listOf("*/*"),
+            supportsMultipleInputs = true
+        ),
+        ToolDefinition(
+            id = ToolIds.CONV_ZIP_EXTRACT,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_conv_zip_extract_title,
+            descriptionRes = R.string.tool_conv_zip_extract_desc,
+            keywords = listOf("unzip", "extract", "zip", "archive", "فك الضغط"),
+            icon = Icons.Rounded.Archive,
+            acceptedMimeTypes = listOf("application/zip", "application/x-zip-compressed", "*/*")
         )
     )
 

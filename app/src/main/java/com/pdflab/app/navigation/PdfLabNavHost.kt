@@ -17,6 +17,7 @@ import com.pdflab.app.feature.catalog.ToolCatalog
 import com.pdflab.app.feature.catalog.ToolCategory
 import com.pdflab.app.feature.catalog.ToolIds
 import com.pdflab.app.feature.category.CategoryScreen
+import com.pdflab.app.feature.convert.ConvertToolScreen
 import com.pdflab.app.feature.home.HomeScreen
 import com.pdflab.app.feature.home.HomeViewModel
 import com.pdflab.app.feature.image.ImageToolScreen
@@ -91,6 +92,14 @@ fun PdfLabNavHost(container: AppContainer) {
 
             when {
                 tool.category == ToolCategory.IMAGE -> ImageToolScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
+                tool.category == ToolCategory.CONVERT -> ConvertToolScreen(
                     tool = tool,
                     container = container,
                     isFavorite = isFav,
