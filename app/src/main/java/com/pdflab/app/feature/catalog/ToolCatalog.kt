@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Reorder
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -80,6 +82,9 @@ object ToolIds {
     const val CONV_EXTRACT_AUDIO = "conv_extract_audio"
     const val CONV_ZIP_CREATE = "conv_zip_create"
     const val CONV_ZIP_EXTRACT = "conv_zip_extract"
+
+    const val QR_GENERATE = "qr_generate"
+    const val QR_SCAN = "qr_scan"
 }
 
 data class ToolDefinition(
@@ -400,6 +405,25 @@ object ToolCatalog {
             keywords = listOf("unzip", "extract", "zip", "archive", "فك الضغط"),
             icon = Icons.Rounded.Archive,
             acceptedMimeTypes = listOf("application/zip", "application/x-zip-compressed", "*/*")
+        ),
+        // Phase 5: Extras (QR tools)
+        ToolDefinition(
+            id = ToolIds.QR_GENERATE,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_qr_generate_title,
+            descriptionRes = R.string.tool_qr_generate_desc,
+            keywords = listOf("qr", "qrcode", "barcode", "wifi", "link", "svg", "png", "رمز", "إنشاء"),
+            icon = Icons.Rounded.QrCode2,
+            acceptedMimeTypes = emptyList()
+        ),
+        ToolDefinition(
+            id = ToolIds.QR_SCAN,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_qr_scan_title,
+            descriptionRes = R.string.tool_qr_scan_desc,
+            keywords = listOf("qr", "scan", "scanner", "barcode", "camera", "decode", "مسح", "قراءة"),
+            icon = Icons.Rounded.QrCodeScanner,
+            acceptedMimeTypes = listOf("image/*")
         )
     )
 

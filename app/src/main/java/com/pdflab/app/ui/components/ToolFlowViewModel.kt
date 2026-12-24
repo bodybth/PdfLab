@@ -32,7 +32,8 @@ data class PickedFile(
  * WorkManager execution with cancellation, and SAF export without overwriting originals.
  */
 class ToolFlowViewModel(
-    private val container: AppContainer
+    private val container: AppContainer,
+    private val toolId: String = ""
 ) : ViewModel() {
 
     private val _flowState = MutableStateFlow<ToolFlowState>(ToolFlowState.Pick)
@@ -44,6 +45,15 @@ class ToolFlowViewModel(
     private var activeWorkId: UUID? = null
     private var activeJob: Job? = null
     private var currentJobDir: File? = null
+
+    init {
+        if (toolId.isNotBlank()) {
+            val pendingUris = container.consumePendingToolInput(toolId)
+            if (pendingUris.isNotEmpty()) {
+                setPickedUris(container.appContext, pendingUris, append = false)
+            }
+        }
+    }
 
     fun setPickedUris(context: Context, uris: List<Uri>, append: Boolean = false) {
         if (uris.isEmpty()) return
@@ -119,15 +129,15 @@ class ToolFlowViewModel(
                     is LongJobEvent.Succeeded -> {
                         activeWorkId = null
                         val file = File(event.result.outputPath)
-                        _flowState.value = ToolFlowState.Result(
-                            ToolOutput(
-                                file = file,
-                                displayName = event.result.displayName,
-                                mimeType = event.result.mimeType,
-                                summary = event.result.summary,
-                                textPreview = event.result.textPreview
-                            )
+                        val output = ToolOutput(
+                            file = file,
+                            displayName = event.result.displayName,
+                            mimeType = event.result.mimeType,
+                            summary = event.result.summary,
+                            textPreview = event.result.textPreview
                         )
+                        recordRecent(jobPrefix, output)
+                        _flowState.value = ToolFlowState.Result(output)
                     }
 
                     is LongJobEvent.Failed -> {
@@ -166,6 +176,7 @@ class ToolFlowViewModel(
                         _flowState.value = ToolFlowState.Running(p, msg)
                     }
                 }
+                recordRecent(jobPrefix, output)
                 _flowState.value = ToolFlowState.Result(output)
             } catch (_: CancellationException) {
                 container.workspace.cleanupJobDir(jobDir)
@@ -178,6 +189,17 @@ class ToolFlowViewModel(
                 container.workspace.cleanupJobDir(jobDir)
                 _flowState.value = ToolFlowState.Error(t.message ?: "Operation failed")
             }
+        }
+    }
+
+    private suspend fun recordRecent(jobPrefix: String, output: ToolOutput) {
+        runCatching {
+            container.recents.recordOutput(
+                toolId = toolId.ifBlank { jobPrefix },
+                sourceFile = output.file,
+                displayName = output.displayName,
+                mimeType = output.mimeType
+            )
         }
     }
 
@@ -225,11 +247,11 @@ class ToolFlowViewModel(
     }
 
     companion object {
-        fun factory(container: AppContainer): ViewModelProvider.Factory =
+        fun factory(container: AppContainer, toolId: String = ""): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return ToolFlowViewModel(container) as T
+                    return ToolFlowViewModel(container, toolId) as T
                 }
             }
     }

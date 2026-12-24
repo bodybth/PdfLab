@@ -14,7 +14,7 @@
     <string name="category_image">Image</string>
     <string name="category_image_desc">Convert, resize, crop, collage, strip EXIF, and OCR</string>
     <string name="category_convert">Convert</string>
-    <string name="category_convert_desc">Docs to PDF, spreadsheets, audio/video, and ZIP</string>
+    <string name="category_convert_desc">Docs to PDF, spreadsheets, media, ZIP, and QR</string>
     <string name="category_empty_hint">Tools in this category will appear as phases land.</string>
     <string name="tools_count_format">%1$d tools</string>
     <string name="theme_toggle_cd">Switch theme</string>
@@ -230,4 +230,36 @@
     <string name="conv_zip_max">Maximum</string>
     <string name="conv_zip_entries_summary">Archive contents (%1$d files)</string>
     <string name="conv_zip_save_entry">Save file</string>
+
+    <!-- Phase 5: Extras (QR, Share-sheet, Recents) -->
+    <string name="tool_qr_generate_title">Generate QR</string>
+    <string name="tool_qr_generate_desc">Create offline QR codes for text, links, or Wi-Fi as PNG or SVG</string>
+    <string name="tool_qr_scan_title">Scan QR</string>
+    <string name="tool_qr_scan_desc">Scan QR codes with your camera or from an image completely offline</string>
+    <string name="qr_mode_text">Text / URL</string>
+    <string name="qr_mode_wifi">Wi-Fi</string>
+    <string name="qr_content_label">Text or URL</string>
+    <string name="qr_wifi_ssid_label">Network name (SSID)</string>
+    <string name="qr_wifi_password_label">Password</string>
+    <string name="qr_wifi_security_label">Security</string>
+    <string name="qr_wifi_open">Open (no password)</string>
+    <string name="qr_wifi_hidden">Hidden network</string>
+    <string name="qr_continue_options">Preview &amp; export options</string>
+    <string name="qr_output_format">Output format</string>
+    <string name="qr_size_label">Size</string>
+    <string name="qr_ecc_label">Error correction</string>
+    <string name="qr_generate_action">Generate QR</string>
+    <string name="qr_scan_camera">Scan with camera</string>
+    <string name="qr_scan_from_image">Scan from image</string>
+    <string name="qr_scan_hint">Point your camera at a QR code to decode it offline.</string>
+    <string name="qr_scan_not_found">No QR code was found in that image.</string>
+    <string name="qr_scan_decoded_summary">Decoded QR code (%1$d characters)</string>
+    <string name="action_copy_text">Copy text</string>
+    <string name="status_copied">Copied to clipboard</string>
+    <string name="share_sheet_title">Open with PdfLab</string>
+    <string name="share_sheet_files_count">%1$d files selected</string>
+    <string name="share_sheet_no_tools">No tools support this file type yet.</string>
+    <string name="recent_clear_all">Clear</string>
+    <string name="recent_share_cd">Share recent file</string>
+    <string name="recent_remove_cd">Remove from recent files</string>
 </resources>

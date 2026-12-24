@@ -14,7 +14,7 @@
     <string name="category_image">الصور</string>
     <string name="category_image_desc">تحويل، تغيير الحجم، قص، كولاج، إزالة EXIF، وقراءة النص</string>
     <string name="category_convert">التحويل</string>
-    <string name="category_convert_desc">مستندات إلى PDF، جداول، صوت وفيديو، وملفات ZIP</string>
+    <string name="category_convert_desc">مستندات إلى PDF، جداول، صوت وفيديو، ZIP، ورموز QR</string>
     <string name="category_empty_hint">ستظهر أدوات هذه الفئة مع اكتمال المراحل.</string>
     <string name="tools_count_format">%1$d أدوات</string>
     <string name="theme_toggle_cd">تبديل المظهر</string>
@@ -230,4 +230,36 @@
     <string name="conv_zip_max">أقصى ضغط</string>
     <string name="conv_zip_entries_summary">محتويات الأرشيف (%1$d ملفات)</string>
     <string name="conv_zip_save_entry">حفظ الملف</string>
+
+    <!-- Phase 5: Extras (QR, Share-sheet, Recents) -->
+    <string name="tool_qr_generate_title">إنشاء رمز QR</string>
+    <string name="tool_qr_generate_desc">إنشاء رموز QR للنصوص والروابط وشبكات Wi-Fi بصيغة PNG أو SVG</string>
+    <string name="tool_qr_scan_title">مسح رمز QR</string>
+    <string name="tool_qr_scan_desc">قراءة رموز QR عبر الكاميرا أو من صورة دون إنترنت بالكامل</string>
+    <string name="qr_mode_text">نص / رابط</string>
+    <string name="qr_mode_wifi">شبكة Wi-Fi</string>
+    <string name="qr_content_label">النص أو الرابط</string>
+    <string name="qr_wifi_ssid_label">اسم الشبكة (SSID)</string>
+    <string name="qr_wifi_password_label">كلمة المرور</string>
+    <string name="qr_wifi_security_label">نوع الحماية</string>
+    <string name="qr_wifi_open">مفتوحة (بدون كلمة مرور)</string>
+    <string name="qr_wifi_hidden">شبكة مخفية</string>
+    <string name="qr_continue_options">معاينة وخيارات التصدير</string>
+    <string name="qr_output_format">صيغة الإخراج</string>
+    <string name="qr_size_label">الحجم</string>
+    <string name="qr_ecc_label">تصحيح الأخطاء</string>
+    <string name="qr_generate_action">إنشاء رمز QR</string>
+    <string name="qr_scan_camera">مسح بالكاميرا</string>
+    <string name="qr_scan_from_image">مسح من صورة</string>
+    <string name="qr_scan_hint">وجّه الكاميرا نحو رمز QR لقراءته دون إنترنت.</string>
+    <string name="qr_scan_not_found">لم يتم العثور على رمز QR في هذه الصورة.</string>
+    <string name="qr_scan_decoded_summary">تمت قراءة رمز QR (%1$d حرفاً)</string>
+    <string name="action_copy_text">نسخ النص</string>
+    <string name="status_copied">تم النسخ إلى الحافظة</string>
+    <string name="share_sheet_title">فتح باستخدام PdfLab</string>
+    <string name="share_sheet_files_count">تم اختيار %1$d ملفات</string>
+    <string name="share_sheet_no_tools">لا توجد أداة تدعم هذا النوع من الملفات.</string>
+    <string name="recent_clear_all">مسح</string>
+    <string name="recent_share_cd">مشاركة الملف الأخير</string>
+    <string name="recent_remove_cd">إزالة من الملفات الأخيرة</string>
 </resources>

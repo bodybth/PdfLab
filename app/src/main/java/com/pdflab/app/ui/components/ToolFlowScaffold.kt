@@ -1,5 +1,8 @@
 package com.pdflab.app.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Share
@@ -45,14 +49,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pdflab.app.R
 import com.pdflab.app.core.WorkWorkspace
 import com.pdflab.app.ui.theme.PdfLabSpacing
+import kotlinx.coroutines.launch
 import java.io.File
 
 enum class ToolStep(val index: Int) {
@@ -105,6 +112,10 @@ fun ToolFlowScaffold(
         is ToolFlowState.Running -> ToolStep.RUNNING
         is ToolFlowState.Result -> ToolStep.RESULT
     }
+
+    val context = LocalContext.current
+    val copyScope = rememberCoroutineScope()
+    val copiedMessage = stringResource(R.string.status_copied)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -202,6 +213,11 @@ fun ToolFlowScaffold(
                                 onOpen = { onOpenResult(current.output) },
                                 onShare = { onShareResult(current.output) },
                                 onSave = { onSaveResult(current.output) },
+                                onCopyText = { text ->
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("PdfLab", text))
+                                    copyScope.launch { snackbarHostState.showSnackbar(copiedMessage) }
+                                },
                                 onRunAgain = onRunAgain
                             )
                         }
@@ -311,6 +327,7 @@ private fun ResultCard(
     onOpen: () -> Unit,
     onShare: () -> Unit,
     onSave: () -> Unit,
+    onCopyText: (String) -> Unit,
     onRunAgain: () -> Unit
 ) {
     CalmCard {
@@ -358,6 +375,15 @@ private fun ResultCard(
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(12.dp)
                 )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { onCopyText(output.textPreview) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.action_copy_text))
             }
         }
 

@@ -104,7 +104,7 @@ fun ImageToolScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val vm: ToolFlowViewModel = viewModel(
         key = "vm_${tool.id}",
-        factory = ToolFlowViewModel.factory(container)
+        factory = ToolFlowViewModel.factory(container, tool.id)
     )
     val flowState by vm.flowState.collectAsStateWithLifecycle()
     val pickedFiles by vm.pickedFiles.collectAsStateWithLifecycle()

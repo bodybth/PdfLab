@@ -102,9 +102,10 @@ fun PdfScanScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val vm: ToolFlowViewModel = viewModel(
         key = "vm_${tool.id}",
-        factory = ToolFlowViewModel.factory(container)
+        factory = ToolFlowViewModel.factory(container, tool.id)
     )
     val flowState by vm.flowState.collectAsStateWithLifecycle()
+    val pickedFiles by vm.pickedFiles.collectAsStateWithLifecycle()
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -121,6 +122,19 @@ fun PdfScanScreen(
     var selectedFilter by remember { mutableStateOf(ScanFilter.ENHANCED) }
     val scannedPageFiles = remember { mutableStateListOf<File>() }
     var pendingSaveOutput by remember { mutableStateOf<ToolOutput?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(pickedFiles) {
+        val shared = pickedFiles.firstOrNull() ?: return@LaunchedEffect
+        val (bmp, quad) = withContext(Dispatchers.IO) {
+            val file = container.workspace.stageUriToFile(context.contentResolver, shared.uri, scanSessionDir, "shared_photo.jpg")
+            val decoded = PdfVisualEngine.decodeExifBitmap(file, maxDimension = 2000)
+            decoded to DocumentScanEngine.suggestDocumentQuad(decoded)
+        }
+        editingBitmap?.recycle()
+        editingBitmap = bmp
+        editingQuad = quad
+        showCamera = false
+    }
 
     DisposableEffect(Unit) {
         onDispose {

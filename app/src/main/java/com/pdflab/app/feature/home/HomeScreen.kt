@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.Icon
@@ -36,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pdflab.app.R
 import com.pdflab.app.core.FileExportHelper
+import com.pdflab.app.core.RecentFileItem
 import com.pdflab.app.core.ThemeMode
 import com.pdflab.app.core.WorkWorkspace
 import com.pdflab.app.feature.catalog.ToolCatalog
@@ -62,7 +65,9 @@ fun HomeScreen(
     onCycleTheme: () -> Unit,
     onOpenCategory: (ToolCategory) -> Unit,
     onOpenTool: (ToolDefinition) -> Unit,
-    onToggleFavorite: (String) -> Unit
+    onToggleFavorite: (String) -> Unit,
+    onRemoveRecent: (String) -> Unit = {},
+    onClearRecents: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val searchResults = remember(state.searchQuery) {
@@ -135,7 +140,22 @@ fun HomeScreen(
                 if (state.recentFiles.isNotEmpty()) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SectionLabel(title = stringResource(R.string.recent_files_title))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SectionLabel(title = stringResource(R.string.recent_files_title))
+                                Spacer(modifier = Modifier.weight(1f))
+                                TextButton(
+                                    onClick = onClearRecents,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.recent_clear_all),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
                             state.recentFiles.forEach { recent ->
                                 RecentFileCard(
                                     item = recent,
@@ -144,7 +164,14 @@ fun HomeScreen(
                                         if (file.exists()) {
                                             FileExportHelper.openFile(context, file, recent.mimeType)
                                         }
-                                    }
+                                    },
+                                    onShare = {
+                                        val file = File(recent.filePath)
+                                        if (file.exists()) {
+                                            FileExportHelper.shareFile(context, file, recent.mimeType)
+                                        }
+                                    },
+                                    onRemove = { onRemoveRecent(recent.id) }
                                 )
                             }
                         }
@@ -316,7 +343,9 @@ private fun SectionLabel(title: String) {
 @Composable
 private fun RecentFileCard(
     item: RecentFileItem,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onShare: () -> Unit,
+    onRemove: () -> Unit
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -327,7 +356,7 @@ private fun RecentFileCard(
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -348,6 +377,28 @@ private fun RecentFileCard(
                     text = WorkWorkspace.formatBytes(item.sizeBytes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(
+                onClick = onShare,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = stringResource(R.string.recent_share_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.recent_remove_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

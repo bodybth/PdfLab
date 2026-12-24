@@ -18,6 +18,7 @@ tesseract = "4.9.0"
 commonmark = "0.33.0"
 commonsCsv = "1.14.1"
 media3 = "1.10.2"
+zxingCore = "3.5.4"
 junit = "4.13.2"
 robolectric = "4.16.1"
 androidxTestCore = "1.6.1"
@@ -61,6 +62,7 @@ tesseract4android = { group = "cz.adaptech.tesseract4android", name = "tesseract
 commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
 commonmark-tables = { group = "org.commonmark", name = "commonmark-ext-gfm-tables", version.ref = "commonmark" }
 commons-csv = { group = "org.apache.commons", name = "commons-csv", version.ref = "commonsCsv" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
