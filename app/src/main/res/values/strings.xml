@@ -337,4 +337,22 @@
     <string name="viewer_handoff_sign">Sign</string>
     <string name="viewer_handoff_split">Split</string>
     <string name="viewer_handoff_extract_text">Extract text</string>
+
+    <!-- ML Kit Smart Document Scanner & Safe Offline Fallback -->
+    <string name="pdf_scan_smart_title">Smart Document Scanner</string>
+    <string name="pdf_scan_smart_subtitle">On-device AI page detection, shadow removal, and clean multi-page scanning</string>
+    <string name="pdf_scan_launch_smart">Launch Smart Scanner</string>
+    <string name="pdf_scan_offline_camera">Offline camera</string>
+    <string name="pdf_scan_mlkit_unavailable_notice">Smart AI scanner is unavailable right now (requires Google Play Services / one-time model setup). Using built-in offline manual camera.</string>
+    <string name="pdf_scan_manual_offline_badge">Offline Manual Camera</string>
+    <string name="pdf_scan_scan_more">Scan more</string>
+    <string name="pdf_scan_doc_name_label">Document name</string>
+    <string name="pdf_scan_export_sheet_title">Export PDF (%1$d pages)</string>
+    <string name="pdf_scan_extract_text">Extract text (OCR)</string>
+    <string name="pdf_scan_filter_lighten">Lighten</string>
+    <string name="pdf_scan_crop">Crop</string>
+    <string name="pdf_scan_auto_detect">Auto-detect</string>
+    <string name="pdf_scan_full_all">All</string>
+    <string name="pdf_scan_rotate_short">Rotate</string>
+    <string name="pdf_scan_apply">Apply</string>
 </resources>

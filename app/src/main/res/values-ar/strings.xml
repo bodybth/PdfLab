@@ -337,4 +337,22 @@
     <string name="viewer_handoff_sign">توقيع</string>
     <string name="viewer_handoff_split">تقسيم</string>
     <string name="viewer_handoff_extract_text">استخراج النص</string>
+
+    <!-- ML Kit Smart Document Scanner & Safe Offline Fallback -->
+    <string name="pdf_scan_smart_title">الماسح الذكي للمستندات</string>
+    <string name="pdf_scan_smart_subtitle">كشف حدود الصفحات وإزالة الظلال على الجهاز ومسح متعدد الصفحات بدقة عالية</string>
+    <string name="pdf_scan_launch_smart">فتح الماسح الذكي</string>
+    <string name="pdf_scan_offline_camera">كاميرا بدون إنترنت</string>
+    <string name="pdf_scan_mlkit_unavailable_notice">الماسح الذكي غير متاح حالياً (يتطلب خدمات Google Play أو تهيئة النموذج مرة واحدة). تم التحويل إلى الكاميرا اليدوية بدون إنترنت.</string>
+    <string name="pdf_scan_manual_offline_badge">كاميرا يدوية بدون إنترنت</string>
+    <string name="pdf_scan_scan_more">مسح المزيد</string>
+    <string name="pdf_scan_doc_name_label">اسم المستند</string>
+    <string name="pdf_scan_export_sheet_title">تصدير PDF (%1$d صفحات)</string>
+    <string name="pdf_scan_extract_text">استخراج النص (OCR)</string>
+    <string name="pdf_scan_filter_lighten">تفتيح</string>
+    <string name="pdf_scan_crop">قص</string>
+    <string name="pdf_scan_auto_detect">كشف تلقائي</string>
+    <string name="pdf_scan_full_all">الكل</string>
+    <string name="pdf_scan_rotate_short">تدوير</string>
+    <string name="pdf_scan_apply">تطبيق</string>
 </resources>

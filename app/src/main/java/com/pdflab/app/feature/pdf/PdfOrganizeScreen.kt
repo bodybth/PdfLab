@@ -37,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -67,7 +66,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -76,16 +77,20 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,10 +112,17 @@ import com.pdflab.app.ui.components.ToolFlowScaffold
 import com.pdflab.app.ui.components.ToolFlowViewModel
 import com.pdflab.app.ui.components.ToolOutput
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.io.File
 import java.util.UUID
+
+private const val ORGANIZE_THUMB_WIDTH = 280
 
 private enum class PageSourceKind {
     ORIGINAL_PDF,
@@ -124,14 +136,42 @@ private enum class InsertPosition {
     AFTER_SELECTED
 }
 
+@Immutable
 private data class OrganizePageItem(
-    val uid: String = UUID.randomUUID().toString().take(10),
+    val uid: String = UUID.randomUUID().toString(),
     val sourceFile: File,
     val pageIndex: Int,
     val rotationDegrees: Int = 0,
     val sourceKind: PageSourceKind = PageSourceKind.ORIGINAL_PDF
 ) {
     val isImage: Boolean get() = sourceKind == PageSourceKind.INSERTED_IMAGE
+}
+
+/**
+ * Draw-phase-only drag state holder so per-pixel finger translation reads inside graphicsLayer
+ * without recomposing thumbnails or triggering layout passes during 60-120fps drag.
+ */
+@Stable
+private class GridDragState {
+    var draggingUid by mutableStateOf<String?>(null)
+    val dragOffsetX = mutableFloatStateOf(0f)
+    val dragOffsetY = mutableFloatStateOf(0f)
+    val pointerX = mutableFloatStateOf(0f)
+    val pointerY = mutableFloatStateOf(0f)
+
+    fun start(uid: String, startOffset: Offset) {
+        draggingUid = uid
+        dragOffsetX.floatValue = 0f
+        dragOffsetY.floatValue = 0f
+        pointerX.floatValue = startOffset.x
+        pointerY.floatValue = startOffset.y
+    }
+
+    fun reset() {
+        draggingUid = null
+        dragOffsetX.floatValue = 0f
+        dragOffsetY.floatValue = 0f
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -145,6 +185,8 @@ fun PdfOrganizeScreen(
     onOpenPdfInViewer: ((File, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val vm: ToolFlowViewModel = viewModel(
@@ -167,10 +209,121 @@ fun PdfOrganizeScreen(
     var insertPosition by remember { mutableStateOf(InsertPosition.END) }
     var pendingSaveOutput by remember { mutableStateOf<ToolOutput?>(null) }
 
-    // Drag-and-drop state for LazyVerticalGrid
+    // High-performance drag-and-drop state
     val gridState = rememberLazyGridState()
-    var draggingUid by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    val dragState = remember { GridDragState() }
+    val dragShadowPx = with(density) { 12.dp.toPx() }
+
+    fun trySwapUnderPointer(): Boolean {
+        val activeUid = dragState.draggingUid ?: return false
+        val currentIdx = pages.indexOfFirst { it.uid == activeUid }
+        if (currentIdx < 0) return false
+
+        val visibleItems = gridState.layoutInfo.visibleItemsInfo
+        if (visibleItems.isEmpty()) return false
+
+        val px = dragState.pointerX.floatValue
+        val py = dragState.pointerY.floatValue
+
+        val currentInfo = visibleItems.firstOrNull { it.index == currentIdx }
+        val targetInfo = visibleItems.firstOrNull { item ->
+            item.index != currentIdx &&
+                item.index in pages.indices &&
+                px >= item.offset.x &&
+                px <= item.offset.x + item.size.width &&
+                py >= item.offset.y &&
+                py <= item.offset.y + item.size.height
+        } ?: return false
+
+        val moved = pages.removeAt(currentIdx)
+        pages.add(targetInfo.index, moved)
+
+        if (currentInfo != null) {
+            dragState.dragOffsetX.floatValue -= (targetInfo.offset.x - currentInfo.offset.x).toFloat()
+            dragState.dragOffsetY.floatValue -= (targetInfo.offset.y - currentInfo.offset.y).toFloat()
+        } else {
+            // Dragged item was briefly off-screen during ultra-fast auto-scroll; re-anchor under finger
+            dragState.dragOffsetX.floatValue = px - (targetInfo.offset.x + targetInfo.size.width * 0.5f)
+            dragState.dragOffsetY.floatValue = py - (targetInfo.offset.y + targetInfo.size.height * 0.5f)
+        }
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        return true
+    }
+
+    // Frame-synced progressive quadratic edge auto-scroll loop (500 px/s -> 2800 px/s in top/bottom 18% zones)
+    LaunchedEffect(dragState.draggingUid) {
+        if (dragState.draggingUid == null) return@LaunchedEffect
+        var lastFrameMs = withFrameMillis { it }
+        while (isActive && dragState.draggingUid != null) {
+            val nowMs = withFrameMillis { it }
+            val dtSec = ((nowMs - lastFrameMs).coerceIn(1L, 50L)) / 1000f
+            lastFrameMs = nowMs
+
+            val viewportH = gridState.layoutInfo.viewportSize.height.toFloat()
+            if (viewportH <= 1f) continue
+
+            val edgeZone = viewportH * 0.18f
+            val py = dragState.pointerY.floatValue
+
+            val velocityPxPerSec = when {
+                py < edgeZone -> {
+                    val t = ((edgeZone - py) / edgeZone).coerceIn(0f, 1f)
+                    -(500f + (2800f - 500f) * (t * t))
+                }
+
+                py > viewportH - edgeZone -> {
+                    val t = ((py - (viewportH - edgeZone)) / edgeZone).coerceIn(0f, 1f)
+                    500f + (2800f - 500f) * (t * t)
+                }
+
+                else -> 0f
+            }
+
+            if (velocityPxPerSec != 0f) {
+                val stepPx = velocityPxPerSec * dtSec
+                val consumed = gridState.scrollBy(stepPx)
+                if (consumed != 0f) {
+                    // Keep the dragged card pinned to the finger as the grid scrolls underneath
+                    dragState.dragOffsetY.floatValue += consumed
+                    trySwapUnderPointer()
+                }
+            }
+        }
+    }
+
+    // Gentle visible-first thumbnail prefetch: single serialized background lane with yield()
+    // between pages, immediately paused whenever the user is dragging so UI frames get 100% priority.
+    LaunchedEffect(gridState, pages.size) {
+        if (pages.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+            val dragging = dragState.draggingUid != null
+            val visibleIndices = if (dragging) {
+                emptyList()
+            } else {
+                gridState.layoutInfo.visibleItemsInfo.map { it.index }
+            }
+            dragging to visibleIndices
+        }
+            .distinctUntilChanged()
+            .collectLatest { (dragging, visibleIndices) ->
+                if (dragging || visibleIndices.isEmpty()) return@collectLatest
+                for (index in visibleIndices) {
+                    if (dragState.draggingUid != null) return@collectLatest
+                    val item = pages.getOrNull(index) ?: continue
+                    if (thumbnailCache.getCached(item.sourceFile, item.pageIndex, targetWidth = ORGANIZE_THUMB_WIDTH) == null) {
+                        thumbnailCache.loadThumbnail(
+                            file = item.sourceFile,
+                            pageIndex = item.pageIndex,
+                            isImage = item.isImage,
+                            targetWidth = ORGANIZE_THUMB_WIDTH,
+                            preferRgb565 = true,
+                            throttled = true
+                        )
+                        yield()
+                    }
+                }
+            }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -257,7 +410,7 @@ fun PdfOrganizeScreen(
                     context.getString(R.string.pdf_organize_inserted_count, newItems.size)
                 )
             }.onFailure { err ->
-                snackbarHostState.showSnackbar(err.message ?: context.getString(R.string.error_generic))
+                snackbarHostState.showSnackbar(PdfCoreEngine.friendlyErrorMessage(context, err))
             }
         }
     }
@@ -311,13 +464,13 @@ fun PdfOrganizeScreen(
         }
     }
 
-    // Load PDF metadata quickly (lazy thumbnail rendering happens per visible grid cell)
     LaunchedEffect(pickedFiles) {
         val picked = pickedFiles.firstOrNull() ?: return@LaunchedEffect
         loadingDoc = true
         pages.clear()
         selectedIds = emptySet()
         multiSelectMode = false
+        dragState.reset()
         container.workspace.cleanupJobDir(previewJobDir)
 
         runCatching {
@@ -374,6 +527,7 @@ fun PdfOrganizeScreen(
             pages.clear()
             selectedIds = emptySet()
             multiSelectMode = false
+            dragState.reset()
             vm.reset()
         },
         snackbarHostState = snackbarHostState,
@@ -453,7 +607,6 @@ fun PdfOrganizeScreen(
                             }
                         }
 
-                        // Contextual multi-select bulk actions
                         if (multiSelectMode) {
                             Spacer(modifier = Modifier.height(6.dp))
                             FlowRow(
@@ -508,10 +661,9 @@ fun PdfOrganizeScreen(
                                         val copyList = mutableListOf<Pair<Int, OrganizePageItem>>()
                                         pages.forEachIndexed { idx, item ->
                                             if (item.uid in selectedIds) {
-                                                copyList += idx to item.copy(uid = UUID.randomUUID().toString().take(10))
+                                                copyList += idx to item.copy(uid = UUID.randomUUID().toString())
                                             }
                                         }
-                                        // Insert in reverse order so each duplicate lands immediately after its source
                                         copyList.asReversed().forEach { (idx, copy) ->
                                             pages.add(idx + 1, copy)
                                         }
@@ -546,7 +698,7 @@ fun PdfOrganizeScreen(
                     }
                 }
 
-                // Interactive Visual Thumbnail Grid with long-press drag-and-drop
+                // Zero-jank Visual Thumbnail Grid with draw-phase graphicsLayer drag & progressive auto-scroll
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 148.dp),
                     state = gridState,
@@ -556,7 +708,7 @@ fun PdfOrganizeScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .pointerInput(pages.size) {
+                        .pointerInput(Unit) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { startOffset ->
                                     val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
@@ -564,65 +716,26 @@ fun PdfOrganizeScreen(
                                             startOffset.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
                                     }
                                     if (hit != null && hit.index in pages.indices) {
-                                        draggingUid = pages[hit.index].uid
-                                        dragOffset = Offset.Zero
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        dragState.start(pages[hit.index].uid, startOffset)
                                     }
                                 },
                                 onDrag = { change, dragAmount ->
-                                    val activeUid = draggingUid ?: return@detectDragGesturesAfterLongPress
+                                    if (dragState.draggingUid == null) return@detectDragGesturesAfterLongPress
                                     change.consume()
-                                    dragOffset += dragAmount
-
-                                    val currentIdx = pages.indexOfFirst { it.uid == activeUid }
-                                    if (currentIdx < 0) return@detectDragGesturesAfterLongPress
-
-                                    val currentInfo = gridState.layoutInfo.visibleItemsInfo
-                                        .firstOrNull { it.index == currentIdx }
-                                        ?: return@detectDragGesturesAfterLongPress
-
-                                    val centerX = currentInfo.offset.x + currentInfo.size.width / 2f + dragOffset.x
-                                    val centerY = currentInfo.offset.y + currentInfo.size.height / 2f + dragOffset.y
-
-                                    val targetInfo = gridState.layoutInfo.visibleItemsInfo.firstOrNull { other ->
-                                        other.index != currentIdx &&
-                                            other.index in pages.indices &&
-                                            centerX >= other.offset.x &&
-                                            centerX <= other.offset.x + other.size.width &&
-                                            centerY >= other.offset.y &&
-                                            centerY <= other.offset.y + other.size.height
-                                    }
-
-                                    if (targetInfo != null) {
-                                        val moved = pages.removeAt(currentIdx)
-                                        pages.add(targetInfo.index, moved)
-                                        // Compensate drag offset by the grid jump so the card stays under the finger
-                                        dragOffset -= Offset(
-                                            x = (targetInfo.offset.x - currentInfo.offset.x).toFloat(),
-                                            y = (targetInfo.offset.y - currentInfo.offset.y).toFloat()
-                                        )
-                                    }
-
-                                    // Gentle edge auto-scroll during long-press drag
-                                    val viewportH = gridState.layoutInfo.viewportSize.height
-                                    if (centerY < 84f) {
-                                        scope.launch { gridState.scrollBy(-18f) }
-                                    } else if (centerY > viewportH - 84f) {
-                                        scope.launch { gridState.scrollBy(18f) }
-                                    }
+                                    dragState.dragOffsetX.floatValue += dragAmount.x
+                                    dragState.dragOffsetY.floatValue += dragAmount.y
+                                    dragState.pointerX.floatValue = change.position.x
+                                    dragState.pointerY.floatValue = change.position.y
+                                    trySwapUnderPointer()
                                 },
-                                onDragEnd = {
-                                    draggingUid = null
-                                    dragOffset = Offset.Zero
-                                },
-                                onDragCancel = {
-                                    draggingUid = null
-                                    dragOffset = Offset.Zero
-                                }
+                                onDragEnd = { dragState.reset() },
+                                onDragCancel = { dragState.reset() }
                             )
                         }
                 ) {
                     itemsIndexed(pages, key = { _, item -> item.uid }) { idx, item ->
-                        val isDragging = item.uid == draggingUid
+                        val isDragging = item.uid == dragState.draggingUid
                         val isSelected = item.uid in selectedIds
 
                         ThumbnailPageCard(
@@ -633,7 +746,9 @@ fun PdfOrganizeScreen(
                             isSelected = isSelected,
                             multiSelectMode = multiSelectMode,
                             isDragging = isDragging,
-                            dragOffset = if (isDragging) dragOffset else Offset.Zero,
+                            dragState = dragState,
+                            dragShadowPx = dragShadowPx,
+                            modifier = if (isDragging) Modifier else Modifier.animateItem(),
                             onCardTap = {
                                 if (multiSelectMode) {
                                     selectedIds = if (isSelected) selectedIds - item.uid else selectedIds + item.uid
@@ -703,7 +818,6 @@ fun PdfOrganizeScreen(
         }
     )
 
-    // Full-page Zoom Inspection Dialog
     zoomedPage?.let { currentZoomItem ->
         val currentIdx = pages.indexOfFirst { it.uid == currentZoomItem.uid }
         val liveItem = if (currentIdx >= 0) pages[currentIdx] else currentZoomItem
@@ -729,7 +843,6 @@ fun PdfOrganizeScreen(
         )
     }
 
-    // Insert Pages Dialog (PDF or Images at Start / End / After selected)
     if (showInsertDialog) {
         AlertDialog(
             onDismissRequest = { showInsertDialog = false },
@@ -805,7 +918,9 @@ private fun ThumbnailPageCard(
     isSelected: Boolean,
     multiSelectMode: Boolean,
     isDragging: Boolean,
-    dragOffset: Offset,
+    dragState: GridDragState,
+    dragShadowPx: Float,
+    modifier: Modifier = Modifier,
     onCardTap: () -> Unit,
     onToggleSelect: () -> Unit,
     onRotateCcw: () -> Unit,
@@ -820,18 +935,26 @@ private fun ThumbnailPageCard(
         label = "page_rotation"
     )
 
+    // Keyed strictly by immutable (file path, source pageIndex) — never reloads during drag swaps,
+    // and suspends starting any new decode while a drag is in progress so UI frames stay 100% fluid.
     val bitmap by produceState<Bitmap?>(
-        initialValue = cache.getCached(item.sourceFile, item.pageIndex, targetWidth = 260),
+        initialValue = cache.getCached(item.sourceFile, item.pageIndex, targetWidth = ORGANIZE_THUMB_WIDTH),
         key1 = item.sourceFile.absolutePath,
         key2 = item.pageIndex
     ) {
         if (value == null) {
-            value = cache.loadThumbnail(
-                file = item.sourceFile,
-                pageIndex = item.pageIndex,
-                isImage = item.isImage,
-                targetWidth = 260
-            )
+            if (dragState.draggingUid != null) {
+                snapshotFlow { dragState.draggingUid == null }.first { it }
+            }
+            value = cache.getCached(item.sourceFile, item.pageIndex, targetWidth = ORGANIZE_THUMB_WIDTH)
+                ?: cache.loadThumbnail(
+                    file = item.sourceFile,
+                    pageIndex = item.pageIndex,
+                    isImage = item.isImage,
+                    targetWidth = ORGANIZE_THUMB_WIDTH,
+                    preferRgb565 = true,
+                    throttled = true
+                )
         }
     }
 
@@ -848,19 +971,26 @@ private fun ThumbnailPageCard(
             MaterialTheme.colorScheme.surface
         },
         border = BorderStroke(if (isDragging || isSelected) 2.dp else 1.dp, borderColor),
-        shadowElevation = if (isDragging) 8.dp else 0.dp,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .zIndex(if (isDragging) 1f else 0f)
+            .zIndex(if (isDragging) 2f else 0f)
             .graphicsLayer {
-                translationX = dragOffset.x
-                translationY = dragOffset.y
-                scaleX = if (isDragging) 1.04f else 1f
-                scaleY = if (isDragging) 1.04f else 1f
+                if (isDragging) {
+                    translationX = dragState.dragOffsetX.floatValue
+                    translationY = dragState.dragOffsetY.floatValue
+                    scaleX = 1.05f
+                    scaleY = 1.05f
+                    shadowElevation = dragShadowPx
+                } else {
+                    translationX = 0f
+                    translationY = 0f
+                    scaleX = 1f
+                    scaleY = 1f
+                    shadowElevation = 0f
+                }
             }
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
-            // Thumbnail viewport + page number badges + selection indicator
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -872,8 +1002,9 @@ private fun ThumbnailPageCard(
             ) {
                 val bmp = bitmap
                 if (bmp != null && !bmp.isRecycled) {
+                    val imgBitmap = remember(bmp) { bmp.asImageBitmap() }
                     Image(
-                        bitmap = bmp.asImageBitmap(),
+                        bitmap = imgBitmap,
                         contentDescription = stringResource(R.string.pdf_organize_page_label, newPosition),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
@@ -885,7 +1016,6 @@ private fun ThumbnailPageCard(
                     CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                 }
 
-                // New position badge (TopStart)
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.primary,
@@ -901,7 +1031,6 @@ private fun ThumbnailPageCard(
                     )
                 }
 
-                // Selection checkbox / indicator (TopEnd)
                 Surface(
                     shape = CircleShape,
                     color = if (isSelected) {
@@ -929,7 +1058,6 @@ private fun ThumbnailPageCard(
                     }
                 }
 
-                // Original source badge + rotation badge (BottomStart / BottomEnd)
                 val origText = when (item.sourceKind) {
                     PageSourceKind.ORIGINAL_PDF -> stringResource(R.string.pdf_organize_orig_badge, item.pageIndex + 1)
                     PageSourceKind.INSERTED_PDF -> stringResource(R.string.pdf_organize_ext_badge, item.pageIndex + 1)
@@ -988,7 +1116,6 @@ private fun ThumbnailPageCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Quick per-card action bar: move backward/forward, rotate CCW/CW, delete
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1071,7 +1198,7 @@ private fun PageZoomDialog(
 
     val highResBitmap by produceState<Bitmap?>(
         initialValue = cache.getCached(item.sourceFile, item.pageIndex, targetWidth = 1080)
-            ?: cache.getCached(item.sourceFile, item.pageIndex, targetWidth = 260),
+            ?: cache.getCached(item.sourceFile, item.pageIndex, targetWidth = ORGANIZE_THUMB_WIDTH),
         key1 = item.sourceFile.absolutePath,
         key2 = item.pageIndex
     ) {
@@ -1139,8 +1266,9 @@ private fun PageZoomDialog(
                 ) {
                     val bmp = highResBitmap
                     if (bmp != null && !bmp.isRecycled) {
+                        val imgBitmap = remember(bmp) { bmp.asImageBitmap() }
                         Image(
-                            bitmap = bmp.asImageBitmap(),
+                            bitmap = imgBitmap,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier

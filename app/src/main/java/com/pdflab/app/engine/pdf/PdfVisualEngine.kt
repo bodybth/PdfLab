@@ -452,7 +452,11 @@ object PdfVisualEngine {
         }
     }
 
-    fun decodeExifBitmap(file: File, maxDimension: Int = 2480): Bitmap {
+    fun decodeExifBitmap(
+        file: File,
+        maxDimension: Int = 2480,
+        preferRgb565: Boolean = false
+    ): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         val longest = max(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
@@ -462,7 +466,7 @@ object PdfVisualEngine {
         }
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inPreferredConfig = if (preferRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
         }
         val decoded = BitmapFactory.decodeFile(file.absolutePath, opts)
             ?: error("Unable to decode image: ${file.name}")
@@ -585,6 +589,10 @@ class PdfThumbnailCache(
 
     private val mutex = kotlinx.coroutines.sync.Mutex()
     private val sessions = LinkedHashMap<String, RendererSession>()
+    private var scratchArgbBitmap: Bitmap? = null
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val serialDecodeDispatcher = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1)
 
     @Volatile
     private var closed = false
@@ -598,7 +606,7 @@ class PdfThumbnailCache(
     fun cacheKey(file: File, pageIndex: Int, targetWidth: Int): String =
         "${file.absolutePath}#$pageIndex@$targetWidth"
 
-    fun getCached(file: File, pageIndex: Int, targetWidth: Int = 260): Bitmap? {
+    fun getCached(file: File, pageIndex: Int, targetWidth: Int = 280): Bitmap? {
         if (closed) return null
         val bmp = cache.get(cacheKey(file, pageIndex, targetWidth))
         return if (bmp != null && !bmp.isRecycled) bmp else null
@@ -608,26 +616,35 @@ class PdfThumbnailCache(
         file: File,
         pageIndex: Int,
         isImage: Boolean,
-        targetWidth: Int = 260
+        targetWidth: Int = 280,
+        preferRgb565: Boolean = false,
+        throttled: Boolean = false
     ): Bitmap? {
         if (closed || !file.isFile) return null
         val clampedWidth = targetWidth.coerceIn(64, MAX_RENDER_WIDTH)
         val key = cacheKey(file, pageIndex, clampedWidth)
         getCached(file, pageIndex, clampedWidth)?.let { return it }
 
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val dispatcher = if (throttled) serialDecodeDispatcher else kotlinx.coroutines.Dispatchers.IO
+        return kotlinx.coroutines.withContext(dispatcher) {
             currentCoroutineContext().ensureActive()
+            getCached(file, pageIndex, clampedWidth)?.let { return@withContext it }
+
             val rendered: Bitmap? = if (isImage) {
                 runCatching {
                     PdfVisualEngine.decodeExifBitmap(
-                        file,
-                        maxDimension = (clampedWidth * 2).coerceAtMost(MAX_RENDER_HEIGHT)
+                        file = file,
+                        maxDimension = (clampedWidth * 2).coerceAtMost(MAX_RENDER_HEIGHT),
+                        preferRgb565 = preferRgb565
                     )
                 }.getOrNull()
             } else {
-                renderPdfPageLocked(file, pageIndex, clampedWidth)
+                renderPdfPageLocked(file, pageIndex, clampedWidth, preferRgb565)
             }
 
+            if (throttled) {
+                kotlinx.coroutines.yield()
+            }
             currentCoroutineContext().ensureActive()
             if (rendered != null && !closed) {
                 cache.put(key, rendered)
@@ -641,7 +658,8 @@ class PdfThumbnailCache(
     private suspend fun renderPdfPageLocked(
         file: File,
         pageIndex: Int,
-        targetWidth: Int
+        targetWidth: Int,
+        preferRgb565: Boolean
     ): Bitmap? {
         mutex.lock()
         try {
@@ -665,10 +683,19 @@ class PdfThumbnailCache(
                         pageHeight = page.height,
                         requestedWidth = targetWidth
                     )
-                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                    bmp.eraseColor(Color.WHITE)
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    return bmp
+                    if (preferRgb565) {
+                        // Android PdfRenderer requires ARGB_8888; render into a single pooled scratch
+                        // buffer and copy out a compact RGB_565 bitmap (half RAM, zero GC spikes).
+                        val scratch = obtainScratchArgb(w, h)
+                        scratch.eraseColor(Color.WHITE)
+                        page.render(scratch, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        return scratch.copy(Bitmap.Config.RGB_565, false)
+                    } else {
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        return bmp
+                    }
                 }
             }
         } catch (_: Throwable) {
@@ -688,14 +715,38 @@ class PdfThumbnailCache(
                     requestedWidth = targetWidth
                 )
                 val dpi = ((w.toFloat() / box.width.coerceAtLeast(1f)) * 72f).coerceIn(36f, 160f)
-                com.tom_roush.pdfbox.rendering.PDFRenderer(doc).renderImageWithDPI(pageIndex, dpi)
+                val rendered = com.tom_roush.pdfbox.rendering.PDFRenderer(doc).renderImageWithDPI(pageIndex, dpi)
+                if (preferRgb565 && rendered.config != Bitmap.Config.RGB_565) {
+                    val compact = rendered.copy(Bitmap.Config.RGB_565, false)
+                    if (compact != null) {
+                        rendered.recycle()
+                        compact
+                    } else {
+                        rendered
+                    }
+                } else {
+                    rendered
+                }
             }
         }.getOrNull()
+    }
+
+    private fun obtainScratchArgb(w: Int, h: Int): Bitmap {
+        val current = scratchArgbBitmap
+        if (current != null && !current.isRecycled && current.width == w && current.height == h) {
+            return current
+        }
+        current?.recycle()
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+            scratchArgbBitmap = it
+        }
     }
 
     override fun close() {
         closed = true
         cache.evictAll()
+        scratchArgbBitmap?.recycle()
+        scratchArgbBitmap = null
         sessions.values.forEach { it.close() }
         sessions.clear()
     }

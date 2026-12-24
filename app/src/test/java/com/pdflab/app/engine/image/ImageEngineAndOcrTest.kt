@@ -275,7 +275,7 @@ class ImageEngineAndOcrTest {
         )
 
         assertEquals("eng+ara", receivedLang)
-        assertEquals(400, receivedWidth)
+        assertTrue("Expected OCR preprocessing to upscale narrow image to >= 1500px (got $receivedWidth)", receivedWidth >= 1500)
         assertEquals("PdfLab مرحبا", text)
         assertEquals("PdfLab مرحبا", outTxt.readText(Charsets.UTF_8))
 

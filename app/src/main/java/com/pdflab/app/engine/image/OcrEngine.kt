@@ -4,11 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.pdflab.app.engine.pdf.DocumentScanEngine
-import com.pdflab.app.engine.pdf.ScanFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 enum class OcrLanguage(val tessCode: String, val requiredModels: List<String>) {
     ENGLISH("eng", listOf("eng.traineddata")),
@@ -26,11 +27,19 @@ fun interface OcrBackend {
  */
 object OcrEngine {
 
+    private const val MIN_OCR_WIDTH_PX = 1500
+    private const val TARGET_UPSCALE_WIDTH_PX = 1800
+    private const val MAX_OCR_EDGE_PX = 3200
+
     private val defaultBackend = OcrBackend { dataPath, languageCode, bitmap ->
         val tess = TessBaseAPI()
         try {
             val ok = tess.init(dataPath, languageCode)
             check(ok) { "Failed to initialize offline Tesseract model ($languageCode)" }
+            // PSM_AUTO (3) handles multi-column layouts and mixed Arabic/English text accurately
+            tess.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
+            tess.setVariable("user_defined_dpi", "300")
+            tess.setVariable("preserve_interword_spaces", "1")
             tess.setImage(bitmap)
             tess.utF8Text.orEmpty().trim()
         } finally {
@@ -55,23 +64,47 @@ object OcrEngine {
         return baseDir
     }
 
+    /**
+     * Prepares a full-resolution bitmap for Tesseract OCR:
+     * 1. Upscales images narrower than 1500px so small text meets ~300 DPI glyph height.
+     * 2. Converts to clean illumination-normalized soft-contrast grayscale (never harsh noisy B&W).
+     */
     fun preprocessForOcr(source: Bitmap): Bitmap {
-        val enhanced = DocumentScanEngine.applyFilter(source, ScanFilter.MAGIC_COLOR)
-        val gray = DocumentScanEngine.applyFilter(enhanced, ScanFilter.GRAYSCALE)
-        enhanced.recycle()
-        return gray
+        val upscaled = ensureOcrResolution(source)
+        return try {
+            DocumentScanEngine.normalizeForOcr(upscaled)
+        } finally {
+            if (upscaled !== source && !upscaled.isRecycled) {
+                upscaled.recycle()
+            }
+        }
+    }
+
+    internal fun ensureOcrResolution(source: Bitmap): Bitmap {
+        val w = source.width.coerceAtLeast(1)
+        val h = source.height.coerceAtLeast(1)
+        if (w >= MIN_OCR_WIDTH_PX) return source
+
+        val desiredScale = TARGET_UPSCALE_WIDTH_PX.toFloat() / w.toFloat()
+        val maxAllowedScale = MAX_OCR_EDGE_PX.toFloat() / max(w, h).toFloat()
+        val scale = desiredScale.coerceAtMost(maxAllowedScale)
+        if (scale <= 1.02f) return source
+
+        val outW = (w * scale).roundToInt().coerceAtLeast(1)
+        val outH = (h * scale).roundToInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(source, outW, outH, true)
     }
 
     suspend fun recognizeBitmap(
         context: Context,
         bitmap: Bitmap,
         language: OcrLanguage,
-        preprocess: Boolean = false,
+        preprocess: Boolean = true,
         backend: OcrBackend = defaultBackend
     ): String {
         currentCoroutineContext().ensureActive()
         val dataDir = ensureTrainedDataExtracted(context, language)
-        val target = if (preprocess) preprocessForOcr(bitmap) else bitmap
+        val target = if (preprocess) preprocessForOcr(bitmap) else ensureOcrResolution(bitmap)
         return try {
             currentCoroutineContext().ensureActive()
             backend.recognize(dataDir.absolutePath, language.tessCode, target).trim()
@@ -99,11 +132,11 @@ object OcrEngine {
 
         currentCoroutineContext().ensureActive()
         onProgress(0.35f)
-        val decoded = ImageEngine.decodeImage(inputImage, maxDimension = 2600)
+        val decoded = ImageEngine.decodeImage(inputImage, maxDimension = 2800)
         val target = if (preprocess) {
-            preprocessForOcr(decoded).also { decoded.recycle() }
+            preprocessForOcr(decoded).also { if (it !== decoded) decoded.recycle() }
         } else {
-            decoded
+            ensureOcrResolution(decoded).also { if (it !== decoded) decoded.recycle() }
         }
 
         return try {
@@ -117,7 +150,7 @@ object OcrEngine {
         } catch (e: CancellationException) {
             throw e
         } finally {
-            target.recycle()
+            if (!target.isRecycled) target.recycle()
         }
     }
 }

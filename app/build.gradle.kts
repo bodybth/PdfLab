@@ -102,6 +102,7 @@ dependencies {
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.effect)
     implementation(libs.zxing.core)
+    implementation(libs.mlkit.document.scanner)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -120,9 +121,25 @@ val forbiddenPermissions = listOf(
     "android.permission.MANAGE_EXTERNAL_STORAGE"
 )
 
+// Ad SDKs, analytics/trackers, and direct app-level networking libraries are strictly forbidden.
+// Exception: play-services-mlkit-document-scanner delegates one-time model delivery to Google Play
+// Services via IPC without adding INTERNET/ACCESS_NETWORK_STATE to PdfLab's merged manifest.
+val forbiddenDependencyPrefixes = listOf(
+    "com.google.android.gms:play-services-ads",
+    "com.google.android.gms:play-services-measurement",
+    "com.google.firebase:firebase-analytics",
+    "com.google.firebase:firebase-crashlytics",
+    "com.squareup.okhttp3:",
+    "com.squareup.retrofit2:",
+    "io.ktor:ktor-client",
+    "com.android.volley:",
+    "com.facebook.android:",
+    "com.appsflyer:"
+)
+
 tasks.register("verifyOfflineManifest") {
     group = "verification"
-    description = "Fails the build if the merged debug manifest contains any network or legacy storage permissions."
+    description = "Fails the build if the merged debug manifest contains forbidden permissions or the classpath includes ad/analytics/networking SDKs."
     dependsOn("processDebugMainManifest")
     doLast {
         val manifestFile = layout.buildDirectory
@@ -142,6 +159,20 @@ tasks.register("verifyOfflineManifest") {
                 "Offline guard failed! Forbidden permissions present in merged manifest: ${found.joinToString(", ")}"
             )
         }
-        logger.lifecycle("Offline guard passed: zero forbidden permissions in ${manifestFile.name}")
+
+        val resolvedCoords = configurations.getByName("debugRuntimeClasspath")
+            .resolvedConfiguration
+            .resolvedArtifacts
+            .map { "${it.moduleVersion.id.group}:${it.moduleVersion.id.name}:${it.moduleVersion.id.version}" }
+        val forbiddenDeps = resolvedCoords.filter { coord ->
+            forbiddenDependencyPrefixes.any { prefix -> coord.startsWith(prefix, ignoreCase = true) }
+        }.sorted()
+        if (forbiddenDeps.isNotEmpty()) {
+            throw GradleException(
+                "Offline guard failed! Forbidden ad/analytics/networking libraries present: ${forbiddenDeps.joinToString(", ")}"
+            )
+        }
+
+        logger.lifecycle("Offline guard passed: zero forbidden permissions in ${manifestFile.name} and zero forbidden ad/analytics/networking SDKs")
     }
 }

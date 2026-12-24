@@ -23,10 +23,12 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PdfVisualAndScanEngineTest {
 
     @get:Rule
@@ -371,5 +373,138 @@ class PdfVisualAndScanEngineTest {
         assertTrue(w <= PdfThumbnailCache.MAX_RENDER_WIDTH)
         assertTrue(h <= PdfThumbnailCache.MAX_RENDER_HEIGHT)
         assertTrue(w.toLong() * h.toLong() <= PdfThumbnailCache.MAX_BITMAP_PIXELS + 4096L)
+    }
+
+    @Test
+    fun failedDetectionReturnsNullAndFullImageBoundsNeverInsetCrop() {
+        val blank = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(120, 125, 118))
+        }
+        try {
+            val res = DocumentScanEngine.detectDocumentQuad(blank)
+            assertEquals(false, res.isDetected)
+            assertEquals(null, res.detectedQuad)
+            assertEquals(null, DocumentScanEngine.detectDocumentQuadOrNull(blank))
+            assertEquals(DocumentQuad.FULL, res.quad)
+            assertEquals(DocumentQuad.FULL, DocumentScanEngine.suggestDocumentQuad(blank))
+            assertTrue(res.quad.isFullFrame())
+        } finally {
+            blank.recycle()
+        }
+    }
+
+    @Test
+    fun bwFilterProducesCleanWhitePaperWithoutNoiseExplosion() {
+        val w = 480
+        val h = 640
+        val page = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(page)
+        canvas.drawColor(Color.rgb(232, 230, 224))
+        canvas.drawRect(0f, h * 0.5f, w.toFloat(), h.toFloat(), Paint().apply { color = Color.argb(55, 45, 50, 55) })
+        val rulePaint = Paint().apply { color = Color.rgb(206, 212, 220); strokeWidth = 1.5f }
+        for (y in 60 until h - 40 step 32) {
+            canvas.drawLine(24f, y.toFloat(), (w - 24).toFloat(), y.toFloat(), rulePaint)
+        }
+        val inkPaint = Paint().apply { color = Color.rgb(22, 24, 26) }
+        for (row in 0 until 6) {
+            val y = 90f + row * 72f
+            canvas.drawRect(60f, y, 390f, y + 12f, inkPaint)
+        }
+
+        val bw = DocumentScanEngine.applyFilter(page, ScanFilter.BLACK_AND_WHITE)
+        try {
+            val pixels = IntArray(w * h)
+            bw.getPixels(pixels, 0, w, 0, 0, w, h)
+            var whiteCount = 0
+            var darkCount = 0
+            for (px in pixels) {
+                if (px == Color.WHITE) whiteCount++
+                else if (Color.red(px) < 60) darkCount++
+            }
+            val whiteRatio = whiteCount.toFloat() / pixels.size.toFloat()
+            assertTrue("Expected clean white background ratio > 0.70, got $whiteRatio", whiteRatio > 0.70f)
+            assertTrue("Expected crisp dark text ink pixels to be preserved", darkCount > 500)
+        } finally {
+            bw.recycle()
+            page.recycle()
+        }
+    }
+
+    @Test
+    fun directMlKitPdfFastPathCopiesCleanPdfWithoutReencoding() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val mlKitPdf = createBlankPdf("mlkit_native.pdf", 3)
+        val dummyJpeg = File(tempFolder.root, "page1.jpg").apply {
+            val bmp = Bitmap.createBitmap(200, 260, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(Color.WHITE)
+            outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            bmp.recycle()
+        }
+        val outPdf = File(tempFolder.root, "exported_fast.pdf")
+
+        val res = DocumentScanEngine.exportScannedPdf(
+            context = context,
+            pageFiles = listOf(dummyJpeg),
+            options = ScannedPdfOptions(
+                pageSize = PdfPageSize.FIT_IMAGE,
+                quality = ScanQualityPreset.HIGH,
+                searchableOcr = false
+            ),
+            output = outPdf,
+            directMlKitPdf = mlKitPdf
+        )
+
+        assertEquals(3, res.pageCount)
+        assertEquals("", res.extractedText)
+        assertEquals(mlKitPdf.length(), outPdf.length())
+        assertEquals(3, PdfCoreEngine.getPageCount(outPdf))
+    }
+
+    @Test
+    fun ocrPipelineUpscalesAndThumbnailCacheSupportsRgb565() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val smallPage = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888).apply {
+            val c = Canvas(this)
+            c.drawColor(Color.rgb(230, 224, 212))
+            c.drawRect(80f, 120f, 520f, 150f, Paint().apply { color = Color.rgb(20, 35, 95) })
+        }
+
+        var capturedWidth = 0
+        var capturedPixel = 0
+        val text = com.pdflab.app.engine.image.OcrEngine.recognizeBitmap(
+            context = context,
+            bitmap = smallPage,
+            language = com.pdflab.app.engine.image.OcrLanguage.ENGLISH_AND_ARABIC,
+            preprocess = true,
+            backend = { _, _, bmp ->
+                capturedWidth = bmp.width
+                capturedPixel = bmp.getPixel(bmp.width / 2, 40)
+                "ML Kit + Offline OCR مرحبا"
+            }
+        )
+        smallPage.recycle()
+
+        assertEquals("ML Kit + Offline OCR مرحبا", text)
+        assertTrue("OCR pipeline must upscale narrow images to >= 1500px (got $capturedWidth)", capturedWidth >= 1500)
+        assertEquals(Color.red(capturedPixel), Color.green(capturedPixel))
+        assertEquals(Color.green(capturedPixel), Color.blue(capturedPixel))
+        assertTrue(Color.red(capturedPixel) > 190)
+
+        val pdf = createBlankPdf("rgb565_thumb.pdf", 2)
+        val cache = PdfThumbnailCache(maxMemoryBytes = 4 * 1024 * 1024)
+        try {
+            val bmp = cache.loadThumbnail(
+                file = pdf,
+                pageIndex = 0,
+                isImage = false,
+                targetWidth = 280,
+                preferRgb565 = true,
+                throttled = true
+            )
+            assertNotNull(bmp)
+            assertEquals(Bitmap.Config.RGB_565, bmp!!.config)
+        } finally {
+            cache.close()
+        }
     }
 }
