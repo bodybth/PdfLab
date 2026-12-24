@@ -142,6 +142,65 @@ class PdfCoreEngineTest {
     }
 
     @Test
+    fun organizeMultiSourceSupportsReorderDuplicateRotateDeleteAndInsert() = runTest {
+        val mainPdf = createSampleTextPdf("main.pdf", listOf("Main-1", "Main-2", "Main-3"))
+        val extraPdf = createSampleTextPdf("extra.pdf", listOf("Extra-A", "Extra-B"))
+        val mainBytes = mainPdf.readBytes()
+        val extraBytes = extraPdf.readBytes()
+
+        val insertedImg = File(tempFolder.root, "inserted_photo.png")
+        Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(78, 107, 92))
+            insertedImg.outputStream().use { compress(Bitmap.CompressFormat.PNG, 100, it) }
+            recycle()
+        }
+
+        // Delete Main-2, reorder Main-3 first (270°), insert Extra-B (90°), duplicate Main-1 twice
+        // with independent rotations (0° and 180°), and insert an image page (90°).
+        val specs = listOf(
+            OrganizedPageSource(sourceFile = mainPdf, pageIndex = 2, rotationDegrees = 270),
+            OrganizedPageSource(sourceFile = extraPdf, pageIndex = 1, rotationDegrees = 90),
+            OrganizedPageSource(sourceFile = mainPdf, pageIndex = 0, rotationDegrees = 0),
+            OrganizedPageSource(sourceFile = mainPdf, pageIndex = 0, rotationDegrees = 180),
+            OrganizedPageSource(sourceFile = insertedImg, pageIndex = 0, rotationDegrees = 90, isImage = true)
+        )
+
+        val out = File(tempFolder.root, "visual_organized.pdf")
+        val count = PdfCoreEngine.organizeMultiSourcePages(specs, out)
+        assertEquals(5, count)
+
+        PDDocument.load(out).use { doc ->
+            assertEquals(5, doc.numberOfPages)
+            assertEquals(270, doc.getPage(0).rotation)
+            assertEquals(90, doc.getPage(1).rotation)
+            assertEquals(0, doc.getPage(2).rotation)
+            assertEquals(180, doc.getPage(3).rotation)
+            assertEquals(90, doc.getPage(4).rotation)
+
+            // Verify inserted image page has an embedded XObject
+            assertTrue(doc.getPage(4).resources.xObjectNames.iterator().hasNext())
+
+            // Normalize rotations in-memory to verify linear text content order
+            for (i in 0 until 4) doc.getPage(i).rotation = 0
+            val stripper = PDFTextStripper()
+            fun pageText(p: Int): String {
+                stripper.startPage = p
+                stripper.endPage = p
+                return stripper.getText(doc)
+            }
+            assertTrue(pageText(1).contains("Main-3"))
+            assertTrue(pageText(2).contains("Extra-B"))
+            assertTrue(pageText(3).contains("Main-1"))
+            assertTrue(pageText(4).contains("Main-1"))
+            assertFalse(PDFTextStripper().getText(doc).contains("Main-2"))
+        }
+
+        // Originals must never be mutated
+        assertArrayEquals(mainBytes, mainPdf.readBytes())
+        assertArrayEquals(extraBytes, extraPdf.readBytes())
+    }
+
+    @Test
     fun protectAndUnlockRoundTripWithAes256() = runTest {
         val src = createSampleTextPdf("plain.pdf", listOf("Secret Document"))
         val locked = File(tempFolder.root, "locked.pdf")

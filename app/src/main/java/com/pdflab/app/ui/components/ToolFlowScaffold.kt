@@ -103,6 +103,7 @@ fun ToolFlowScaffold(
     onSaveResult: (ToolOutput) -> Unit,
     onRunAgain: () -> Unit,
     snackbarHostState: SnackbarHostState,
+    scrollableOptions: Boolean = true,
     pickContent: @Composable ColumnScope.() -> Unit,
     optionsContent: @Composable ColumnScope.() -> Unit
 ) {
@@ -176,60 +177,69 @@ fun ToolFlowScaffold(
                 label = "tool_flow_step",
                 modifier = Modifier.weight(1f)
             ) { current ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(PdfLabSpacing.ItemGap)
-                ) {
-                    when (current) {
-                        ToolFlowState.Pick -> {
-                            pickContent()
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.originals_safe_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        ToolFlowState.Options -> {
-                            optionsContent()
-                        }
-
-                        is ToolFlowState.Running -> {
-                            RunningCard(
-                                progress = current.progress,
-                                statusMessage = current.statusMessage.ifBlank {
-                                    stringResource(R.string.status_processing)
-                                },
-                                onCancel = onCancelRun
-                            )
-                        }
-
-                        is ToolFlowState.Result -> {
-                            ResultCard(
-                                output = current.output,
-                                onOpen = { onOpenResult(current.output) },
-                                onShare = { onShareResult(current.output) },
-                                onSave = { onSaveResult(current.output) },
-                                onCopyText = { text ->
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("PdfLab", text))
-                                    copyScope.launch { snackbarHostState.showSnackbar(copiedMessage) }
-                                },
-                                onRunAgain = onRunAgain
-                            )
-                        }
-
-                        is ToolFlowState.Error -> {
-                            ErrorCard(
-                                message = current.message,
-                                onRetry = onRunAgain
-                            )
-                        }
+                if (!scrollableOptions && current == ToolFlowState.Options) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        optionsContent()
                     }
-                    Spacer(modifier = Modifier.height(PdfLabSpacing.SectionGap))
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(PdfLabSpacing.ItemGap)
+                    ) {
+                        when (current) {
+                            ToolFlowState.Pick -> {
+                                pickContent()
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.originals_safe_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            ToolFlowState.Options -> {
+                                optionsContent()
+                            }
+
+                            is ToolFlowState.Running -> {
+                                RunningCard(
+                                    progress = current.progress,
+                                    statusMessage = current.statusMessage.ifBlank {
+                                        stringResource(R.string.status_processing)
+                                    },
+                                    onCancel = onCancelRun
+                                )
+                            }
+
+                            is ToolFlowState.Result -> {
+                                ResultCard(
+                                    output = current.output,
+                                    onOpen = { onOpenResult(current.output) },
+                                    onShare = { onShareResult(current.output) },
+                                    onSave = { onSaveResult(current.output) },
+                                    onCopyText = { text ->
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("PdfLab", text))
+                                        copyScope.launch { snackbarHostState.showSnackbar(copiedMessage) }
+                                    },
+                                    onRunAgain = onRunAgain
+                                )
+                            }
+
+                            is ToolFlowState.Error -> {
+                                ErrorCard(
+                                    message = current.message,
+                                    onRetry = onRunAgain
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(PdfLabSpacing.SectionGap))
+                    }
                 }
             }
         }

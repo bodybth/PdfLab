@@ -262,4 +262,55 @@
     <string name="recent_clear_all">Clear</string>
     <string name="recent_share_cd">Share recent file</string>
     <string name="recent_remove_cd">Remove from recent files</string>
+
+    <!-- Smart Document Scanner upgrade -->
+    <string name="pdf_scan_auto_on">Auto-capture: On</string>
+    <string name="pdf_scan_auto_off">Manual shutter</string>
+    <string name="pdf_scan_flash_cd">Toggle flash</string>
+    <string name="pdf_scan_hold_steady">Hold steady — capturing…</string>
+    <string name="pdf_scan_doc_detected">Document detected</string>
+    <string name="pdf_scan_align_hint">Align document inside the frame</string>
+    <string name="pdf_scan_review_count">Review (%1$d)</string>
+    <string name="pdf_scan_filter_magic">Magic Color</string>
+    <string name="pdf_scan_adjust_corners">Adjust corners</string>
+    <string name="pdf_scan_preview_filter">Preview filter</string>
+    <string name="pdf_scan_save_page">Save page</string>
+    <string name="pdf_scan_recrop_cd">Re-crop or change filter</string>
+    <string name="pdf_scan_add_camera">Camera</string>
+    <string name="pdf_scan_add_photos">Photos</string>
+    <string name="pdf_scan_searchable_pdf">Searchable PDF (OCR)</string>
+    <string name="pdf_scan_searchable_pdf_desc">Embed an invisible offline text layer underneath each scanned page</string>
+    <string name="pdf_scan_size_autofit">Auto-fit</string>
+    <string name="pdf_scan_quality_label">Compression quality</string>
+
+    <!-- Visual Page Organizer upgrade -->
+    <string name="action_undo">Undo</string>
+    <string name="pdf_organize_cannot_delete_last">A PDF must keep at least one page.</string>
+    <string name="pdf_organize_deleted_count">Removed %1$d page(s)</string>
+    <string name="pdf_organize_inserted_count">Inserted %1$d page(s)</string>
+    <string name="pdf_organize_selected_count">%1$d of %2$d selected</string>
+    <string name="pdf_organize_total_pages">%1$d page(s)</string>
+    <string name="pdf_organize_select_mode">Select</string>
+    <string name="pdf_organize_done_select">Done</string>
+    <string name="pdf_organize_insert">Insert</string>
+    <string name="pdf_organize_select_all">Select all</string>
+    <string name="pdf_organize_invert">Invert</string>
+    <string name="pdf_organize_rotate_selected">Rotate 90°</string>
+    <string name="pdf_organize_duplicate">Duplicate</string>
+    <string name="pdf_organize_delete_selected">Delete</string>
+    <string name="pdf_organize_drag_hint">Long-press and drag any page to reorder, or tap to inspect.</string>
+    <string name="pdf_organize_export">Save PDF (%1$d pages)</string>
+    <string name="pdf_organize_insert_title">Insert pages</string>
+    <string name="pdf_organize_insert_where">Insert position</string>
+    <string name="pdf_organize_insert_start">At start</string>
+    <string name="pdf_organize_insert_end">At end</string>
+    <string name="pdf_organize_insert_after_selected">After selected</string>
+    <string name="pdf_organize_insert_pdf">Insert pages from PDF</string>
+    <string name="pdf_organize_insert_images">Insert images as pages</string>
+    <string name="pdf_organize_select_page_cd">Select page</string>
+    <string name="pdf_organize_orig_badge">Orig %1$d</string>
+    <string name="pdf_organize_ext_badge">Ext %1$d</string>
+    <string name="pdf_organize_img_badge">Image</string>
+    <string name="pdf_organize_zoom_cd">Inspect full page</string>
+    <string name="pdf_organize_rotate_ccw_cd">Rotate 90° counter-clockwise</string>
 </resources>

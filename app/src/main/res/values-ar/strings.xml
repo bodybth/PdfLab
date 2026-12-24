@@ -262,4 +262,55 @@
     <string name="recent_clear_all">مسح</string>
     <string name="recent_share_cd">مشاركة الملف الأخير</string>
     <string name="recent_remove_cd">إزالة من الملفات الأخيرة</string>
+
+    <!-- Smart Document Scanner upgrade -->
+    <string name="pdf_scan_auto_on">التقاط تلقائي: مفعّل</string>
+    <string name="pdf_scan_auto_off">التقاط يدوي</string>
+    <string name="pdf_scan_flash_cd">تبديل الفلاش</string>
+    <string name="pdf_scan_hold_steady">أبقِ الهاتف ثابتاً — جارٍ الالتقاط…</string>
+    <string name="pdf_scan_doc_detected">تم اكتشاف المستند</string>
+    <string name="pdf_scan_align_hint">ضع المستند داخل الإطار</string>
+    <string name="pdf_scan_review_count">مراجعة (%1$d)</string>
+    <string name="pdf_scan_filter_magic">ألوان سحرية</string>
+    <string name="pdf_scan_adjust_corners">تعديل الزوايا</string>
+    <string name="pdf_scan_preview_filter">معاينة الفلتر</string>
+    <string name="pdf_scan_save_page">حفظ الصفحة</string>
+    <string name="pdf_scan_recrop_cd">إعادة القص أو تغيير الفلتر</string>
+    <string name="pdf_scan_add_camera">كاميرا</string>
+    <string name="pdf_scan_add_photos">صور</string>
+    <string name="pdf_scan_searchable_pdf">ملف PDF قابل للبحث (OCR)</string>
+    <string name="pdf_scan_searchable_pdf_desc">تضمين طبقة نصية غير مرئية دون إنترنت أسفل كل صفحة ممسوحة</string>
+    <string name="pdf_scan_size_autofit">ملاءمة تلقائية</string>
+    <string name="pdf_scan_quality_label">جودة الضغط</string>
+
+    <!-- Visual Page Organizer upgrade -->
+    <string name="action_undo">تراجع</string>
+    <string name="pdf_organize_cannot_delete_last">يجب الإبقاء على صفحة واحدة على الأقل في الملف.</string>
+    <string name="pdf_organize_deleted_count">تم حذف %1$d صفحة</string>
+    <string name="pdf_organize_inserted_count">تم إدراج %1$d صفحة</string>
+    <string name="pdf_organize_selected_count">تم تحديد %1$d من %2$d</string>
+    <string name="pdf_organize_total_pages">%1$d صفحة</string>
+    <string name="pdf_organize_select_mode">تحديد</string>
+    <string name="pdf_organize_done_select">تم</string>
+    <string name="pdf_organize_insert">إدراج</string>
+    <string name="pdf_organize_select_all">تحديد الكل</string>
+    <string name="pdf_organize_invert">عكس التحديد</string>
+    <string name="pdf_organize_rotate_selected">تدوير 90°</string>
+    <string name="pdf_organize_duplicate">تكرار</string>
+    <string name="pdf_organize_delete_selected">حذف</string>
+    <string name="pdf_organize_drag_hint">اضغط مطولاً واسحب أي صفحة لإعادة الترتيب، أو انقر للمعاينة المكبرة.</string>
+    <string name="pdf_organize_export">حفظ PDF (%1$d صفحات)</string>
+    <string name="pdf_organize_insert_title">إدراج صفحات</string>
+    <string name="pdf_organize_insert_where">موضع الإدراج</string>
+    <string name="pdf_organize_insert_start">في البداية</string>
+    <string name="pdf_organize_insert_end">في النهاية</string>
+    <string name="pdf_organize_insert_after_selected">بعد المحدد</string>
+    <string name="pdf_organize_insert_pdf">إدراج صفحات من ملف PDF</string>
+    <string name="pdf_organize_insert_images">إدراج صور كصفحات</string>
+    <string name="pdf_organize_select_page_cd">تحديد الصفحة</string>
+    <string name="pdf_organize_orig_badge">أصل %1$d</string>
+    <string name="pdf_organize_ext_badge">مضاف %1$d</string>
+    <string name="pdf_organize_img_badge">صورة</string>
+    <string name="pdf_organize_zoom_cd">معاينة الصفحة كاملة</string>
+    <string name="pdf_organize_rotate_ccw_cd">تدوير 90° عكس عقارب الساعة</string>
 </resources>

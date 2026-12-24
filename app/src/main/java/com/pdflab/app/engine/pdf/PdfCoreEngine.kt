@@ -26,6 +26,17 @@ data class PageEditSpec(
     val extraRotationDegrees: Int = 0
 )
 
+/**
+ * Describes a single page in the visual organizer output — may come from the original PDF,
+ * a duplicated page, an externally inserted PDF, or an inserted image file.
+ */
+data class OrganizedPageSource(
+    val sourceFile: File,
+    val pageIndex: Int = 0,
+    val rotationDegrees: Int = 0,
+    val isImage: Boolean = false
+)
+
 enum class PageNumberPosition {
     BOTTOM_CENTER,
     BOTTOM_END,
@@ -183,22 +194,98 @@ object PdfCoreEngine {
         output: File,
         onProgress: (Float) -> Unit = {}
     ): Int {
+        return organizeMultiSourcePages(
+            specs = specs.map {
+                OrganizedPageSource(
+                    sourceFile = input,
+                    pageIndex = it.originalIndex,
+                    rotationDegrees = it.extraRotationDegrees,
+                    isImage = false
+                )
+            },
+            output = output,
+            onProgress = onProgress
+        )
+    }
+
+    /**
+     * Builds a single clean output PDF from an arbitrary ordered list of PDF pages (from one or
+     * multiple source PDFs, including duplicated pages with independent rotations) and/or images.
+     */
+    suspend fun organizeMultiSourcePages(
+        specs: List<OrganizedPageSource>,
+        output: File,
+        onProgress: (Float) -> Unit = {}
+    ): Int {
         require(specs.isNotEmpty()) { "Keep at least one page in the document" }
-        PDDocument.load(input, tempMemory()).use { src ->
+        val openDocs = LinkedHashMap<String, PDDocument>()
+        try {
             PDDocument(tempMemory()).use { out ->
                 specs.forEachIndexed { idx, spec ->
                     currentCoroutineContext().ensureActive()
-                    require(spec.originalIndex in 0 until src.numberOfPages) {
-                        "Invalid page index ${spec.originalIndex}"
+                    if (spec.isImage) {
+                        val raw = PdfVisualEngine.decodeExifBitmap(spec.sourceFile, maxDimension = 2480)
+                        val opaque = if (raw.hasAlpha()) {
+                            android.graphics.Bitmap.createBitmap(
+                                raw.width,
+                                raw.height,
+                                android.graphics.Bitmap.Config.ARGB_8888
+                            ).also { bmp ->
+                                val c = android.graphics.Canvas(bmp)
+                                c.drawColor(android.graphics.Color.WHITE)
+                                c.drawBitmap(raw, 0f, 0f, null)
+                                raw.recycle()
+                            }
+                        } else {
+                            raw
+                        }
+                        try {
+                            val pageRect = com.tom_roush.pdfbox.pdmodel.common.PDRectangle.A4
+                            val page = com.tom_roush.pdfbox.pdmodel.PDPage(pageRect)
+                            out.addPage(page)
+                            val xObj = com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
+                                .createFromImage(out, opaque, 0.88f)
+                            val margin = 18f
+                            val availW = (pageRect.width - 2f * margin).coerceAtLeast(1f)
+                            val availH = (pageRect.height - 2f * margin).coerceAtLeast(1f)
+                            val scale = minOf(
+                                availW / opaque.width.toFloat(),
+                                availH / opaque.height.toFloat()
+                            )
+                            val drawW = opaque.width * scale
+                            val drawH = opaque.height * scale
+                            val x = (pageRect.width - drawW) / 2f
+                            val y = (pageRect.height - drawH) / 2f
+                            PDPageContentStream(out, page).use { cs ->
+                                cs.drawImage(xObj, x, y, drawW, drawH)
+                            }
+                            page.rotation = ((spec.rotationDegrees % 360) + 360) % 360
+                        } finally {
+                            opaque.recycle()
+                        }
+                    } else {
+                        val key = spec.sourceFile.absolutePath
+                        val srcDoc = openDocs.getOrPut(key) {
+                            PDDocument.load(spec.sourceFile, tempMemory())
+                        }
+                        require(spec.pageIndex in 0 until srcDoc.numberOfPages) {
+                            "Invalid page index ${spec.pageIndex} for ${spec.sourceFile.name}"
+                        }
+                        val imported = out.importPage(srcDoc.getPage(spec.pageIndex))
+                        val normalizedRotation = ((imported.rotation + spec.rotationDegrees) % 360 + 360) % 360
+                        imported.rotation = normalizedRotation
                     }
-                    val imported = out.importPage(src.getPage(spec.originalIndex))
-                    val normalizedRotation = ((imported.rotation + spec.extraRotationDegrees) % 360 + 360) % 360
-                    imported.rotation = normalizedRotation
-                    onProgress((idx + 1).toFloat() / specs.size.toFloat())
+                    onProgress(((idx + 1).toFloat() / specs.size.toFloat()) * 0.92f)
                 }
+                currentCoroutineContext().ensureActive()
                 out.save(output)
             }
+        } finally {
+            openDocs.values.forEach { doc ->
+                runCatching { doc.close() }
+            }
         }
+        onProgress(1f)
         return specs.size
     }
 

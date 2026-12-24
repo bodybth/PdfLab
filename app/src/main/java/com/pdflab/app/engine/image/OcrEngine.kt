@@ -56,10 +56,32 @@ object OcrEngine {
     }
 
     fun preprocessForOcr(source: Bitmap): Bitmap {
-        val enhanced = DocumentScanEngine.applyFilter(source, ScanFilter.ENHANCED)
+        val enhanced = DocumentScanEngine.applyFilter(source, ScanFilter.MAGIC_COLOR)
         val gray = DocumentScanEngine.applyFilter(enhanced, ScanFilter.GRAYSCALE)
         enhanced.recycle()
         return gray
+    }
+
+    suspend fun recognizeBitmap(
+        context: Context,
+        bitmap: Bitmap,
+        language: OcrLanguage,
+        preprocess: Boolean = false,
+        backend: OcrBackend = defaultBackend
+    ): String {
+        currentCoroutineContext().ensureActive()
+        val dataDir = ensureTrainedDataExtracted(context, language)
+        val target = if (preprocess) preprocessForOcr(bitmap) else bitmap
+        return try {
+            currentCoroutineContext().ensureActive()
+            backend.recognize(dataDir.absolutePath, language.tessCode, target).trim()
+        } catch (e: CancellationException) {
+            throw e
+        } finally {
+            if (target !== bitmap && !target.isRecycled) {
+                target.recycle()
+            }
+        }
     }
 
     suspend fun recognizeFile(

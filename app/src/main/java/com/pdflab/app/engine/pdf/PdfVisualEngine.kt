@@ -563,3 +563,124 @@ object PdfVisualEngine {
         }
     }
 }
+
+/**
+ * Bounded LruCache + reusable PdfRenderer session pool for smooth async thumbnail rendering
+ * across 50+ page PDFs and inserted images without OOM or UI-thread jank.
+ */
+class PdfThumbnailCache(
+    maxMemoryBytes: Int = ((Runtime.getRuntime().maxMemory() / 8L)
+        .coerceIn(8L * 1024 * 1024, 28L * 1024 * 1024)).toInt()
+) : AutoCloseable {
+
+    private class RendererSession(
+        val pfd: ParcelFileDescriptor,
+        val renderer: PdfRenderer
+    ) : AutoCloseable {
+        override fun close() {
+            runCatching { renderer.close() }
+            runCatching { pfd.close() }
+        }
+    }
+
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+    private val sessions = LinkedHashMap<String, RendererSession>()
+
+    @Volatile
+    private var closed = false
+
+    private val cache = object : android.util.LruCache<String, Bitmap>(maxMemoryBytes / 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int {
+            return (value.allocationByteCount / 1024).coerceAtLeast(1)
+        }
+    }
+
+    fun cacheKey(file: File, pageIndex: Int, targetWidth: Int): String =
+        "${file.absolutePath}#$pageIndex@$targetWidth"
+
+    fun getCached(file: File, pageIndex: Int, targetWidth: Int = 260): Bitmap? {
+        if (closed) return null
+        val bmp = cache.get(cacheKey(file, pageIndex, targetWidth))
+        return if (bmp != null && !bmp.isRecycled) bmp else null
+    }
+
+    suspend fun loadThumbnail(
+        file: File,
+        pageIndex: Int,
+        isImage: Boolean,
+        targetWidth: Int = 260
+    ): Bitmap? {
+        if (closed || !file.isFile) return null
+        val key = cacheKey(file, pageIndex, targetWidth)
+        getCached(file, pageIndex, targetWidth)?.let { return it }
+
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            currentCoroutineContext().ensureActive()
+            val rendered: Bitmap? = if (isImage) {
+                runCatching {
+                    PdfVisualEngine.decodeExifBitmap(file, maxDimension = (targetWidth * 2).coerceAtMost(1400))
+                }.getOrNull()
+            } else {
+                renderPdfPageLocked(file, pageIndex, targetWidth)
+            }
+
+            currentCoroutineContext().ensureActive()
+            if (rendered != null && !closed) {
+                cache.put(key, rendered)
+                rendered
+            } else {
+                null
+            }
+        }
+    }
+
+    private suspend fun renderPdfPageLocked(
+        file: File,
+        pageIndex: Int,
+        targetWidth: Int
+    ): Bitmap? {
+        mutex.lock()
+        try {
+            if (closed) return null
+            currentCoroutineContext().ensureActive()
+            val path = file.absolutePath
+            val session = sessions.getOrPut(path) {
+                val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                RendererSession(pfd, PdfRenderer(pfd))
+            }
+            val count = session.renderer.pageCount
+            if (count > 0 && pageIndex in 0 until count) {
+                session.renderer.openPage(pageIndex).use { page ->
+                    val ratio = targetWidth.toFloat() / page.width.coerceAtLeast(1).toFloat()
+                    val w = targetWidth.coerceIn(64, 1400)
+                    val h = (page.height * ratio).roundToInt().coerceIn(64, 2000)
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    return bmp
+                }
+            }
+        } catch (_: Throwable) {
+            // Fall through to PDFBox fallback below (e.g. under Robolectric)
+        } finally {
+            mutex.unlock()
+        }
+
+        // PDFBox fallback when platform PdfRenderer is unavailable
+        return runCatching {
+            PDDocument.load(file, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
+                if (pageIndex !in 0 until doc.numberOfPages) return@use null
+                val box = doc.getPage(pageIndex).cropBox ?: doc.getPage(pageIndex).mediaBox
+                val dpi = ((targetWidth.toFloat() / box.width.coerceAtLeast(1f)) * 72f).coerceIn(36f, 180f)
+                com.tom_roush.pdfbox.rendering.PDFRenderer(doc).renderImageWithDPI(pageIndex, dpi)
+            }
+        }.getOrNull()
+    }
+
+    override fun close() {
+        closed = true
+        cache.evictAll()
+        sessions.values.forEach { it.close() }
+        sessions.clear()
+    }
+}

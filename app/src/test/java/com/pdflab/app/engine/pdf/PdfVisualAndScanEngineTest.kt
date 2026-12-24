@@ -197,25 +197,60 @@ class PdfVisualAndScanEngineTest {
 
     @Test
     fun documentScanDetectsWarpsFiltersAndExportsPdf() = runTest {
-        // Synthetic document photo: dark desk with a white page in the center
+        // Synthetic document photo: dark desk with a tilted bright page + simulated shadow + dark text bars
         val photo = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(photo)
-        canvas.drawColor(Color.rgb(40, 44, 42))
-        canvas.drawRect(80f, 100f, 520f, 700f, Paint().apply { color = Color.WHITE })
-        canvas.drawRect(140f, 180f, 460f, 210f, Paint().apply { color = Color.rgb(30, 30, 30) })
+        canvas.drawColor(Color.rgb(35, 38, 36))
+        canvas.drawRect(80f, 100f, 520f, 700f, Paint().apply { color = Color.rgb(236, 234, 228) })
+        // Cast a realistic shadow over the bottom half of the document
+        canvas.drawRect(80f, 400f, 520f, 700f, Paint().apply { color = Color.argb(65, 40, 45, 50) })
+        canvas.drawRect(140f, 180f, 460f, 210f, Paint().apply { color = Color.rgb(24, 26, 25) })
+        canvas.drawRect(140f, 480f, 460f, 510f, Paint().apply { color = Color.rgb(24, 26, 25) })
 
-        val quad = DocumentScanEngine.suggestDocumentQuad(photo)
-        assertTrue(quad.topLeft.x < quad.topRight.x)
-        assertTrue(quad.topLeft.y < quad.bottomLeft.y)
+        val det = DocumentScanEngine.detectDocumentQuad(photo)
+        assertTrue("Document boundary should be detected on high-contrast desk", det.isDetected)
+        assertTrue(det.quad.topLeft.x < det.quad.topRight.x)
+        assertTrue(det.quad.topLeft.y < det.quad.bottomLeft.y)
+        assertTrue(det.quad.isConvex())
 
-        val warped = DocumentScanEngine.perspectiveWarp(photo, quad, maxOutputEdge = 800)
-        assertTrue(warped.width >= 64 && warped.height >= 64)
+        // Test trapezoidal setPolyToPoly warp dimensions + 90 degree rotation swap
+        val customQuad = DocumentQuad(
+            topLeft = NormPoint(0.15f, 0.12f),
+            topRight = NormPoint(0.85f, 0.14f),
+            bottomRight = NormPoint(0.90f, 0.88f),
+            bottomLeft = NormPoint(0.10f, 0.86f)
+        )
+        val warped = DocumentScanEngine.perspectiveWarp(photo, customQuad, maxOutputEdge = 800)
+        assertTrue(warped.width in 400..800 && warped.height in 500..800)
+
+        val rotatedWarp = DocumentScanEngine.perspectiveWarp(
+            photo,
+            customQuad,
+            maxOutputEdge = 800,
+            rotationDegrees = 90
+        )
+        assertEquals(warped.height, rotatedWarp.width)
+        assertEquals(warped.width, rotatedWarp.height)
+        rotatedWarp.recycle()
 
         val scanFiles = mutableListOf<File>()
         ScanFilter.entries.forEach { filter ->
             val filtered = DocumentScanEngine.applyFilter(warped, filter)
             assertNotNull(filtered)
             assertEquals(warped.width, filtered.width)
+            assertEquals(warped.height, filtered.height)
+
+            if (filter == ScanFilter.BLACK_AND_WHITE) {
+                // Verify adaptive local thresholding yields binary paper vs ink colors
+                val samplePaper = filtered.getPixel(filtered.width / 2, 16)
+                assertEquals(Color.WHITE, samplePaper)
+            }
+            if (filter == ScanFilter.GRAYSCALE) {
+                val px = filtered.getPixel(filtered.width / 2, filtered.height / 2)
+                assertEquals(Color.red(px), Color.green(px))
+                assertEquals(Color.green(px), Color.blue(px))
+            }
+
             val f = File(tempFolder.root, "scan_${filter.name}.jpg")
             f.outputStream().use { filtered.compress(Bitmap.CompressFormat.JPEG, 88, it) }
             filtered.recycle()
@@ -228,5 +263,101 @@ class PdfVisualAndScanEngineTest {
         val pages = PdfVisualEngine.imagesToPdf(scanFiles, ImagesToPdfOptions(PdfPageSize.A4), scannedPdf)
         assertEquals(ScanFilter.entries.size, pages)
         assertEquals(ScanFilter.entries.size, PdfCoreEngine.getPageCount(scannedPdf))
+    }
+
+    @Test
+    fun liveYuvQuadDetectionFindsDocumentInCameraLuminancePlane() {
+        val w = 320
+        val h = 240
+        val rowStride = w + 16
+        val yPlane = ByteArray(rowStride * h) { 30.toByte() }
+        // Draw bright page rectangle in the middle of the YUV luminance plane
+        for (y in 40 until 200) {
+            for (x in 55 until 265) {
+                yPlane[y * rowStride + x] = 235.toByte()
+            }
+        }
+        val res = DocumentScanEngine.detectDocumentQuadFromYuv(
+            yPlaneBytes = yPlane,
+            width = w,
+            height = h,
+            rowStride = rowStride,
+            rotationDegrees = 90
+        )
+        assertTrue("Expected live YUV detector to detect bright document", res.isDetected)
+        assertTrue(res.confidence > 0.2f)
+        assertTrue(res.quad.isConvex())
+    }
+
+    @Test
+    fun searchableScannedPdfEmbedsSelectableOcrTextLayer() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val page1 = File(tempFolder.root, "scan_p1.jpg")
+        val page2 = File(tempFolder.root, "scan_p2.jpg")
+        listOf(page1, page2).forEach { file ->
+            val bmp = Bitmap.createBitmap(420, 560, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.WHITE)
+                Canvas(this).drawRect(40f, 60f, 380f, 90f, Paint().apply { color = Color.DKGRAY })
+            }
+            file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            bmp.recycle()
+        }
+
+        val outPdf = File(tempFolder.root, "searchable_scan.pdf")
+        var callIndex = 0
+        val stubOcr = com.pdflab.app.engine.image.OcrBackend { _, _, _ ->
+            callIndex++
+            if (callIndex == 1) {
+                "Invoice 2026 Offline Scan"
+            } else {
+                "مرحبا PdfLab الصفحة الثانية"
+            }
+        }
+
+        val result = DocumentScanEngine.exportScannedPdf(
+            context = context,
+            pageFiles = listOf(page1, page2),
+            options = ScannedPdfOptions(
+                pageSize = PdfPageSize.A4,
+                quality = ScanQualityPreset.BALANCED,
+                searchableOcr = true,
+                ocrLanguage = com.pdflab.app.engine.image.OcrLanguage.ENGLISH_AND_ARABIC
+            ),
+            output = outPdf,
+            fontStreamProvider = {
+                context.resources.openRawResource(com.pdflab.app.R.font.ibm_plex_sans_arabic_regular)
+            },
+            ocrBackend = stubOcr
+        )
+
+        assertEquals(2, result.pageCount)
+        assertTrue(result.extractedText.contains("Invoice 2026 Offline Scan"))
+        assertTrue(result.extractedText.contains("PdfLab"))
+
+        PDDocument.load(outPdf).use { doc ->
+            assertEquals(2, doc.numberOfPages)
+            // Every page has the scanned JPEG image XObject AND searchable embedded text
+            assertTrue(doc.getPage(0).resources.xObjectNames.iterator().hasNext())
+            assertTrue(doc.getPage(1).resources.xObjectNames.iterator().hasNext())
+
+            val extracted = com.tom_roush.pdfbox.text.PDFTextStripper().getText(doc)
+            assertTrue("Embedded OCR text from page 1 must be searchable", extracted.contains("Invoice 2026 Offline Scan"))
+            assertTrue("Embedded OCR text from page 2 must be searchable", extracted.contains("PdfLab"))
+        }
+    }
+
+    @Test
+    fun thumbnailCacheLoadsAndCachesPdfPagesCleanly() = runTest {
+        val pdf = createBlankPdf("thumb_cache.pdf", 3)
+        val cache = PdfThumbnailCache(maxMemoryBytes = 4 * 1024 * 1024)
+        try {
+            val bmp = cache.loadThumbnail(pdf, pageIndex = 1, isImage = false, targetWidth = 180)
+            assertNotNull(bmp)
+            val cached = cache.getCached(pdf, pageIndex = 1, targetWidth = 180)
+            assertNotNull("Expected LruCache hit after initial render", cached)
+            assertEquals(bmp, cached)
+        } finally {
+            cache.close()
+        }
     }
 }
