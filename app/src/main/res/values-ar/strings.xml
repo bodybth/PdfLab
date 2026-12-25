@@ -531,7 +531,7 @@
     <string name="ico_scale_fit">احتواء كامل (مع حواف)</string>
     <string name="ico_scale_crop">قص من المنتصف</string>
     <string name="ico_sizes_label">مقاسات الأيقونة</string>
-    <string name="ico_size_multi_bundle">حزمة متعددة (16–256 بكسل)</string>
+    <string name="ico_size_multi_bundle">حزمة متعددة (256 → 16 بكسل)</string>
     <string name="ico_encoding_status">جارٍ ترميز أيقونة Windows .ico…</string>
     <string name="ico_summary">المقاسات: %1$s بكسل • %2$s</string>
 
@@ -566,4 +566,11 @@
     <string name="pdf_numbers_start_from_page_hint">اتركه 1 لجميع الصفحات، أو اختر 2 فأكثر لتخطي صفحة الغلاف</string>
     <string name="bg_remove_preparing_model_title">جارٍ تجهيز نموذج الذكاء الاصطناعي على الجهاز…</string>
     <string name="bg_remove_preparing_model_desc">إعداد لمرة واحدة عبر خدمات Google Play. سيبدأ عزل الخلفية تلقائيًا فور الانتهاء.</string>
+    <string name="ico_spec_note">صيغة .ico مخصّصة لأيقونات سطح المكتب والمواقع، والحد الأقصى القياسي لها هو 256×256 بكسل.</string>
+    <string name="stitch_resolution_label">الدقة النهائية للحفظ</string>
+    <string name="stitch_resolution_value">%1$d × %2$d بكسل</string>
+    <string name="stitch_resolution_value_exact">%1$d × %2$d بكسل (1:1 دون فقدان)</string>
+    <string name="stitch_format_png_lossless">PNG (دون فقدان)</string>
+    <string name="stitch_format_jpg_high">JPG (98%)</string>
+    <string name="stitch_result_summary">الدقة المحفوظة: %1$d × %2$d بكسل • %3$s • %4$s</string>
 </resources>

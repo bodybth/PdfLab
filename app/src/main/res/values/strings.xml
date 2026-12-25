@@ -531,7 +531,7 @@
     <string name="ico_scale_fit">Center fit (pad)</string>
     <string name="ico_scale_crop">Center crop</string>
     <string name="ico_sizes_label">Icon sizes</string>
-    <string name="ico_size_multi_bundle">Multi-size (16–256 px)</string>
+    <string name="ico_size_multi_bundle">Multi-size (256 → 16 px)</string>
     <string name="ico_encoding_status">Encoding Windows .ico…</string>
     <string name="ico_summary">Sizes: %1$s px • %2$s</string>
 
@@ -566,4 +566,11 @@
     <string name="pdf_numbers_start_from_page_hint">Leave 1 for all pages, or set to 2+ to skip cover pages</string>
     <string name="bg_remove_preparing_model_title">Preparing on-device AI model…</string>
     <string name="bg_remove_preparing_model_desc">One-time setup via Google Play Services. Segmentation will start automatically as soon as it finishes.</string>
+    <string name="ico_spec_note">Windows .ico is a desktop &amp; favicon format with a standard maximum size of 256×256 px.</string>
+    <string name="stitch_resolution_label">Final saved resolution</string>
+    <string name="stitch_resolution_value">%1$d × %2$d px</string>
+    <string name="stitch_resolution_value_exact">%1$d × %2$d px (1:1 pixel-exact)</string>
+    <string name="stitch_format_png_lossless">PNG (Lossless)</string>
+    <string name="stitch_format_jpg_high">JPG (98%)</string>
+    <string name="stitch_result_summary">Saved resolution: %1$d × %2$d px • %3$s • %4$s</string>
 </resources>

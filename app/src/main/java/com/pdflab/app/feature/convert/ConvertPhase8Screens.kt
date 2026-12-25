@@ -178,7 +178,7 @@ fun ImageToIcoScreen(
                     tmpDir,
                     first.displayName.ifBlank { "icon.png" }
                 )
-                val decoded = ImageEngine.decodeImage(staged, maxDimension = 1024)
+                val decoded = ImageEngine.decodeImage(staged, maxDimension = 4096)
                 try {
                     IcoEncoderEngine.renderSquareIcon(decoded, 256, scaleMode)
                 } finally {
@@ -295,6 +295,12 @@ fun ImageToIcoScreen(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.ico_spec_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Button(

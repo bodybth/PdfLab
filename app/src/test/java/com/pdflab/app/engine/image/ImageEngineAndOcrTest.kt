@@ -495,7 +495,8 @@ class ImageEngineAndOcrTest {
             ),
             outputIco = outIco
         )
-        assertEquals(listOf(16, 32, 48, 64, 128, 256), res.sizes)
+        // Largest frame (256x256) MUST be written first so viewers preview the crisp 256px frame
+        assertEquals(listOf(256, 128, 64, 48, 32, 16), res.sizes)
 
         val bytes = outIco.readBytes()
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -504,7 +505,7 @@ class ImageEngineAndOcrTest {
         val count = buf.short.toInt()
         assertEquals(6, count)
 
-        val expectedDimBytes = listOf(16, 32, 48, 64, 128, 0) // 256 is encoded as 0 per ICO spec
+        val expectedDimBytes = listOf(0, 128, 64, 48, 32, 16) // Entry #0 is 256 (encoded as 0 per ICO spec)
         for (i in 0 until count) {
             val w = buf.get().toInt() and 0xFF
             val h = buf.get().toInt() and 0xFF
@@ -515,8 +516,8 @@ class ImageEngineAndOcrTest {
             val pngSize = buf.int
             val offset = buf.int
 
-            assertEquals(expectedDimBytes[i], w)
-            assertEquals(expectedDimBytes[i], h)
+            assertEquals("ICO entry #$i width mismatch", expectedDimBytes[i], w)
+            assertEquals("ICO entry #$i height mismatch", expectedDimBytes[i], h)
             assertEquals(0, colorCount)
             assertEquals(0, reserved)
             assertEquals(1, planes)
@@ -530,5 +531,77 @@ class ImageEngineAndOcrTest {
             assertEquals(0x4E, bytes[offset + 2].toInt() and 0xFF)
             assertEquals(0x47, bytes[offset + 3].toInt() and 0xFF)
         }
+    }
+
+    @Test
+    fun highQualityScalerBypassesOneToOneAndDownscalesSharplyInArgb8888() {
+        val src = Bitmap.createBitmap(1024, 512, Bitmap.Config.ARGB_8888)
+        val c = Canvas(src)
+        c.drawColor(Color.TRANSPARENT)
+        // Left half opaque crimson, right half opaque navy with crisp vertical boundary
+        c.drawRect(0f, 0f, 512f, 512f, Paint().apply { color = Color.rgb(200, 30, 40) })
+        c.drawRect(512f, 0f, 1024f, 512f, Paint().apply { color = Color.rgb(20, 60, 180) })
+
+        // 1:1 bypass must return the exact same Bitmap reference with zero resampling
+        val bypassed = HighQualityScaler.scale(src, 1024, 512, sharpenSmallTarget = false)
+        assertTrue("1:1 scale must return source untouched", bypassed === src)
+
+        // Large area-average downscale (8x shrink: 1024x512 -> 128x64) with light sharpening
+        val down = HighQualityScaler.scale(src, 128, 64, sharpenSmallTarget = true)
+        assertEquals(128, down.width)
+        assertEquals(64, down.height)
+        assertEquals(Bitmap.Config.ARGB_8888, down.config)
+
+        val leftPx = down.getPixel(32, 32)
+        val rightPx = down.getPixel(96, 32)
+        assertEquals(255, Color.alpha(leftPx))
+        assertEquals(200, Color.red(leftPx))
+        assertEquals(255, Color.alpha(rightPx))
+        assertEquals(180, Color.blue(rightPx))
+
+        down.recycle()
+        src.recycle()
+    }
+
+    @Test
+    fun imageStitcherPreservesExactOneToOnePixelsForSameWidthInputs() = runTest {
+        val f1 = File(tempFolder.root, "exact1.png")
+        val f2 = File(tempFolder.root, "exact2.png")
+        val marker1 = Color.rgb(17, 133, 211)
+        val marker2 = Color.rgb(219, 84, 41)
+
+        Bitmap.createBitmap(640, 320, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+            setPixel(123, 77, marker1)
+            f1.outputStream().use { compress(Bitmap.CompressFormat.PNG, 100, it) }
+            recycle()
+        }
+        Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+            setPixel(401, 210, marker2)
+            f2.outputStream().use { compress(Bitmap.CompressFormat.PNG, 100, it) }
+            recycle()
+        }
+
+        val opts = StitchOptions(
+            direction = StitchDirection.VERTICAL,
+            spacingPx = 12,
+            format = OutputImageFormat.PNG
+        )
+        val estimate = ImageStitchEngine.estimateOutputDimensions(listOf(f1, f2), opts)!!
+        assertEquals(640, estimate.width)
+        assertEquals(320 + 12 + 480, estimate.height)
+        assertTrue("Same-width inputs must use 1:1 pixel-exact copy", estimate.isPixelExactOneToOne)
+
+        val outFile = File(tempFolder.root, "exact_stitched.png")
+        val res = ImageStitchEngine.stitch(listOf(f1, f2), opts, outFile)
+        assertEquals(640, res.width)
+        assertEquals(812, res.height)
+
+        val decoded = BitmapFactory.decodeFile(outFile.absolutePath)
+        // Single-pixel markers must survive 1:1 untouched without any resampling blur
+        assertEquals(marker1, decoded.getPixel(123, 77))
+        assertEquals(marker2, decoded.getPixel(401, 320 + 12 + 210))
+        decoded.recycle()
     }
 }

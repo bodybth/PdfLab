@@ -637,6 +637,35 @@ fun ImageStitchScreen(
     var format by remember { mutableStateOf(OutputImageFormat.PNG) }
     var appendNext by remember { mutableStateOf(false) }
     var pendingSaveOutput by remember { mutableStateOf<ToolOutput?>(null) }
+    var estimatedDims by remember { mutableStateOf<com.pdflab.app.engine.image.StitchDimensionsEstimate?>(null) }
+
+    LaunchedEffect(pickedFiles, direction, spacingPx) {
+        if (pickedFiles.size < 2) {
+            estimatedDims = null
+            return@LaunchedEffect
+        }
+        estimatedDims = withContext(Dispatchers.IO) {
+            val tmpDir = container.workspace.createJobDir("stitch_est")
+            try {
+                val staged = pickedFiles.mapIndexed { idx, pf ->
+                    container.workspace.stageUriToFile(
+                        context.contentResolver,
+                        pf.uri,
+                        tmpDir,
+                        "est_$idx.${pf.displayName.substringAfterLast('.', "jpg")}"
+                    )
+                }
+                ImageStitchEngine.estimateOutputDimensions(
+                    inputs = staged,
+                    options = StitchOptions(direction = direction, spacingPx = spacingPx)
+                )
+            } catch (_: Throwable) {
+                null
+            } finally {
+                container.workspace.cleanupJobDir(tmpDir)
+            }
+        }
+    }
 
     val pickPhotos = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = 25)
@@ -708,6 +737,25 @@ fun ImageStitchScreen(
                 onRemove = vm::removePickedFile
             )
 
+            estimatedDims?.let { est ->
+                CalmCard {
+                    Text(
+                        text = stringResource(R.string.stitch_resolution_label),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (est.isPixelExactOneToOne) {
+                            stringResource(R.string.stitch_resolution_value_exact, est.width, est.height)
+                        } else {
+                            stringResource(R.string.stitch_resolution_value, est.width, est.height)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
             CalmCard {
                 Text(stringResource(R.string.stitch_direction_label), style = MaterialTheme.typography.labelLarge)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -761,13 +809,16 @@ fun ImageStitchScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(stringResource(R.string.img_format_label), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(OutputImageFormat.PNG, OutputImageFormat.JPEG).forEach { fmt ->
-                        FilterChip(
-                            selected = format == fmt,
-                            onClick = { format = fmt },
-                            label = { Text(fmt.name) }
-                        )
-                    }
+                    FilterChip(
+                        selected = format == OutputImageFormat.PNG,
+                        onClick = { format = OutputImageFormat.PNG },
+                        label = { Text(stringResource(R.string.stitch_format_png_lossless)) }
+                    )
+                    FilterChip(
+                        selected = format == OutputImageFormat.JPEG,
+                        onClick = { format = OutputImageFormat.JPEG },
+                        label = { Text(stringResource(R.string.stitch_format_jpg_high)) }
+                    )
                 }
             }
 
@@ -780,7 +831,7 @@ fun ImageStitchScreen(
                         spacingPx = spacingPx,
                         backgroundColorArgb = bgColor,
                         format = format,
-                        quality = 95
+                        quality = 98
                     )
                     vm.runWithWorkManager(jobPrefix = tool.id) { jobDir, onProgress ->
                         val staged = selected.mapIndexed { idx, pf ->
@@ -800,7 +851,13 @@ fun ImageStitchScreen(
                             outputPath = outFile.absolutePath,
                             displayName = outName,
                             mimeType = format.mimeType,
-                            summary = "${res.width} × ${res.height} px • ${WorkWorkspace.formatBytes(res.outputBytes)}"
+                            summary = context.getString(
+                                R.string.stitch_result_summary,
+                                res.width,
+                                res.height,
+                                format.name,
+                                WorkWorkspace.formatBytes(res.outputBytes)
+                            )
                         )
                     }
                 },

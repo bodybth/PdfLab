@@ -359,9 +359,15 @@ data class StitchOptions(
     val spacingPx: Int = 8,
     val backgroundColorArgb: Int = Color.WHITE,
     val format: OutputImageFormat = OutputImageFormat.PNG,
-    val quality: Int = 95,
-    val maxCrossAxisPx: Int = 2400,
-    val maxTotalPixels: Long = 36_000_000L
+    val quality: Int = 98,
+    val maxCrossAxisPx: Int = 3200,
+    val maxTotalPixels: Long = 64_000_000L
+)
+
+data class StitchDimensionsEstimate(
+    val width: Int,
+    val height: Int,
+    val isPixelExactOneToOne: Boolean
 )
 
 object ImageStitchEngine {
@@ -370,6 +376,15 @@ object ImageStitchEngine {
         val width: Int,
         val height: Int,
         val orientation: Int
+    )
+
+    private data class StitchLayoutPlan(
+        val dimsList: List<OrientedDims>,
+        val finalSizes: List<Pair<Int, Int>>,
+        val finalSpacing: Int,
+        val outWidth: Int,
+        val outHeight: Int,
+        val isPixelExactOneToOne: Boolean
     )
 
     /**
@@ -389,8 +404,7 @@ object ImageStitchEngine {
         var h = bounds.outHeight
 
         if (w <= 0 || h <= 0) {
-            // Fallback for HEIC or formats where BitmapFactory bounds need full decoder
-            val fallback = ImageEngine.decodeImage(file, maxDimension = 4096)
+            val fallback = ImageEngine.decodeImage(file, maxDimension = 8192)
             w = fallback.width
             h = fallback.height
             fallback.recycle()
@@ -409,30 +423,24 @@ object ImageStitchEngine {
     }
 
     /**
-     * Decodes [file] at full sharpness respecting EXIF orientation without aggressively
-     * downsampling below [targetWidth] x [targetHeight].
+     * Decodes [file] at full native `ARGB_8888` resolution respecting EXIF orientation with
+     * zero hidden `inSampleSize` downsampling (only guarding against individual >64 MP images).
      */
-    private fun decodeForStitchTarget(
+    private fun decodeFullResolutionExif(
         file: File,
-        dims: OrientedDims,
-        targetWidth: Int,
-        targetHeight: Int
+        dims: OrientedDims
     ): Bitmap {
         val ext = file.extension.lowercase(Locale.US)
         if ((ext == "heic" || ext == "heif") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val source = ImageDecoder.createSource(file)
-            return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            return ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                if (info.size.width > targetWidth * 2 && info.size.height > targetHeight * 2) {
-                    decoder.setTargetSize(targetWidth.coerceAtLeast(1), targetHeight.coerceAtLeast(1))
-                }
             }
         }
 
-        // Only choose inSampleSize > 1 if the subsampled image STILL exceeds targetWidth & targetHeight
-        // so we never throw away sharpness before drawing onto the stitched canvas.
+        // Keep inSampleSize = 1 for full native sharpness; only step up on extreme >64 MP photos
         var sample = 1
-        while ((dims.width / (sample * 2)) >= targetWidth && (dims.height / (sample * 2)) >= targetHeight) {
+        while ((dims.width.toLong() / sample) * (dims.height.toLong() / sample) > 64_000_000L) {
             sample *= 2
         }
 
@@ -441,6 +449,7 @@ object ImageStitchEngine {
             BitmapFactory.Options().apply {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
             }
         ) ?: error("Unable to decode image: ${file.name}")
 
@@ -458,38 +467,45 @@ object ImageStitchEngine {
         return oriented
     }
 
-    suspend fun stitch(
-        inputs: List<File>,
-        options: StitchOptions,
-        output: File,
-        onProgress: (Float) -> Unit = {}
-    ): ImageSizeSummary {
-        require(inputs.size >= 2) { "Select at least 2 images to stitch" }
+    private fun computePlan(
+        dimsList: List<OrientedDims>,
+        options: StitchOptions
+    ): StitchLayoutPlan {
         val spacing = options.spacingPx.coerceIn(0, 64)
+        val crossCeiling = options.maxCrossAxisPx.coerceAtLeast(256)
 
-        // Pass 1: inspect exact EXIF-oriented dimensions without loading all bitmaps into RAM
-        var totalInputBytes = 0L
-        val dimsList = inputs.mapIndexed { idx, file ->
-            currentCoroutineContext().ensureActive()
-            totalInputBytes += file.length()
-            onProgress(((idx + 1).toFloat() / inputs.size.toFloat()) * 0.15f)
-            readOrientedDimensions(file)
+        val allSameCross = when (options.direction) {
+            StitchDirection.VERTICAL -> dimsList.all { it.width == dimsList.first().width }
+            StitchDirection.HORIZONTAL -> dimsList.all { it.height == dimsList.first().height }
         }
 
-        val crossCeiling = options.maxCrossAxisPx.coerceAtLeast(256)
+        // Preserve exact native cross-axis dimension when all inputs already share it (e.g. screenshots);
+        // otherwise normalize to the largest input cross-axis dimension up to 3200px.
         val crossTarget = when (options.direction) {
-            StitchDirection.VERTICAL -> dimsList.maxOf { it.width }.coerceAtMost(crossCeiling)
-            StitchDirection.HORIZONTAL -> dimsList.maxOf { it.height }.coerceAtMost(crossCeiling)
+            StitchDirection.VERTICAL -> {
+                if (allSameCross) dimsList.first().width else dimsList.maxOf { it.width }.coerceAtMost(crossCeiling)
+            }
+
+            StitchDirection.HORIZONTAL -> {
+                if (allSameCross) dimsList.first().height else dimsList.maxOf { it.height }.coerceAtMost(crossCeiling)
+            }
         }.coerceAtLeast(1)
 
-        // Compute normalized target sizes per image preserving exact aspect ratios
         val rawSizes = dimsList.map { d ->
             if (options.direction == StitchDirection.VERTICAL) {
-                val scale = crossTarget.toFloat() / d.width.toFloat()
-                crossTarget to (d.height * scale).roundToInt().coerceAtLeast(1)
+                if (d.width == crossTarget) {
+                    d.width to d.height
+                } else {
+                    val scale = crossTarget.toFloat() / d.width.toFloat()
+                    crossTarget to (d.height * scale).roundToInt().coerceAtLeast(1)
+                }
             } else {
-                val scale = crossTarget.toFloat() / d.height.toFloat()
-                (d.width * scale).roundToInt().coerceAtLeast(1) to crossTarget
+                if (d.height == crossTarget) {
+                    d.width to d.height
+                } else {
+                    val scale = crossTarget.toFloat() / d.height.toFloat()
+                    (d.width * scale).roundToInt().coerceAtLeast(1) to crossTarget
+                }
             }
         }
 
@@ -503,7 +519,7 @@ object ImageStitchEngine {
             rawOutH = crossTarget.toLong()
         }
 
-        // Apply proportional safety scale ONLY if total canvas pixels exceed the ~36 MP memory ceiling
+        // Apply proportional safety scale ONLY if total canvas pixels exceed the ~64 MP memory ceiling
         val totalPixels = rawOutW * rawOutH
         val pixelCeiling = options.maxTotalPixels.coerceAtLeast(1_000_000L)
         val globalScale = if (totalPixels > pixelCeiling) {
@@ -512,10 +528,14 @@ object ImageStitchEngine {
             1f
         }
 
-        val finalSpacing = (spacing * globalScale).roundToInt()
-        val finalSizes = rawSizes.map { (w, h) ->
-            (w * globalScale).roundToInt().coerceAtLeast(1) to
-                (h * globalScale).roundToInt().coerceAtLeast(1)
+        val finalSpacing = if (globalScale == 1f) spacing else (spacing * globalScale).roundToInt()
+        val finalSizes = if (globalScale == 1f) {
+            rawSizes
+        } else {
+            rawSizes.map { (w, h) ->
+                (w * globalScale).roundToInt().coerceAtLeast(1) to
+                    (h * globalScale).roundToInt().coerceAtLeast(1)
+            }
         }
 
         val outW: Int
@@ -528,28 +548,86 @@ object ImageStitchEngine {
             outH = finalSizes.first().second
         }
 
+        val pixelExact = globalScale == 1f && dimsList.indices.all { idx ->
+            finalSizes[idx].first == dimsList[idx].width && finalSizes[idx].second == dimsList[idx].height
+        }
+
+        return StitchLayoutPlan(
+            dimsList = dimsList,
+            finalSizes = finalSizes,
+            finalSpacing = finalSpacing,
+            outWidth = outW.coerceAtLeast(1),
+            outHeight = outH.coerceAtLeast(1),
+            isPixelExactOneToOne = pixelExact
+        )
+    }
+
+    /**
+     * Quickly estimates the final output dimensions by reading image headers only (zero pixel RAM).
+     */
+    fun estimateOutputDimensions(
+        inputs: List<File>,
+        options: StitchOptions
+    ): StitchDimensionsEstimate? {
+        if (inputs.size < 2) return null
+        val dims = inputs.map { readOrientedDimensions(it) }
+        val plan = computePlan(dims, options)
+        return StitchDimensionsEstimate(
+            width = plan.outWidth,
+            height = plan.outHeight,
+            isPixelExactOneToOne = plan.isPixelExactOneToOne
+        )
+    }
+
+    suspend fun stitch(
+        inputs: List<File>,
+        options: StitchOptions,
+        output: File,
+        onProgress: (Float) -> Unit = {}
+    ): ImageSizeSummary {
+        require(inputs.size >= 2) { "Select at least 2 images to stitch" }
+
+        // Pass 1: inspect exact EXIF-oriented dimensions without loading pixel buffers into RAM
+        var totalInputBytes = 0L
+        val dimsList = inputs.mapIndexed { idx, file ->
+            currentCoroutineContext().ensureActive()
+            totalInputBytes += file.length()
+            onProgress(((idx + 1).toFloat() / inputs.size.toFloat()) * 0.15f)
+            readOrientedDimensions(file)
+        }
+
+        val plan = computePlan(dimsList, options)
+
         currentCoroutineContext().ensureActive()
-        val stitched = Bitmap.createBitmap(outW.coerceAtLeast(1), outH.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val stitched = Bitmap.createBitmap(plan.outWidth, plan.outHeight, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(stitched)
             canvas.drawColor(options.backgroundColorArgb)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
 
-            // Pass 2: stream-decode each image cleanly at full target sharpness, draw, and immediately recycle
+            // Pass 2: decode each image at full resolution, copy 1:1 (or area-average scale via
+            // HighQualityScaler only if dimensions differ), and recycle immediately to stay lean.
             var cursor = 0
             inputs.forEachIndexed { idx, file ->
                 currentCoroutineContext().ensureActive()
-                val (tw, th) = finalSizes[idx]
-                val bmp = decodeForStitchTarget(file, dimsList[idx], tw, th)
-                try {
-                    val dst = if (options.direction == StitchDirection.VERTICAL) {
-                        Rect(0, cursor, tw, cursor + th).also { cursor += th + finalSpacing }
-                    } else {
-                        Rect(cursor, 0, cursor + tw, th).also { cursor += tw + finalSpacing }
+                val (tw, th) = plan.finalSizes[idx]
+                val decoded = decodeFullResolutionExif(file, plan.dimsList[idx])
+                val ready = if (decoded.width == tw && decoded.height == th) {
+                    decoded
+                } else {
+                    HighQualityScaler.scale(decoded, tw, th).also { scaled ->
+                        if (scaled !== decoded) decoded.recycle()
                     }
-                    canvas.drawBitmap(bmp, null, dst, paint)
+                }
+                try {
+                    if (options.direction == StitchDirection.VERTICAL) {
+                        canvas.drawBitmap(ready, 0f, cursor.toFloat(), null)
+                        cursor += ready.height + plan.finalSpacing
+                    } else {
+                        canvas.drawBitmap(ready, cursor.toFloat(), 0f, null)
+                        cursor += ready.width + plan.finalSpacing
+                    }
                 } finally {
-                    bmp.recycle()
+                    ready.recycle()
                 }
                 onProgress(0.15f + ((idx + 1).toFloat() / inputs.size.toFloat()) * 0.65f)
             }
