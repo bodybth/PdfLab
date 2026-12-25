@@ -32,6 +32,7 @@ class ShareIntentRouterTest {
         assertEquals("application/pdf", share.mimeType)
 
         val tools = ShareIntentRouter.matchingTools(share).map { it.id }
+        assertTrue(ToolIds.PDF_EDIT in tools)
         assertTrue(ToolIds.PDF_MERGE in tools)
         assertTrue(ToolIds.PDF_SPLIT in tools)
         assertTrue(ToolIds.PDF_SIGN in tools)
@@ -39,6 +40,7 @@ class ShareIntentRouterTest {
         assertFalse(ToolIds.IMG_OCR in tools)
         assertFalse(ToolIds.QR_GENERATE in tools)
         // Specific PDF tools appear before generic Create ZIP
+        assertTrue(tools.indexOf(ToolIds.PDF_EDIT) < tools.indexOf(ToolIds.CONV_ZIP_CREATE))
         assertTrue(tools.indexOf(ToolIds.PDF_SPLIT) < tools.indexOf(ToolIds.CONV_ZIP_CREATE))
     }
 

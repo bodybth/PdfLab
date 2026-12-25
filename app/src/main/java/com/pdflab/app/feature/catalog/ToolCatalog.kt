@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Image
@@ -48,6 +49,7 @@ enum class ToolCategory(
 }
 
 object ToolIds {
+    const val PDF_EDIT = "pdf_edit"
     const val PDF_MERGE = "pdf_merge"
     const val PDF_SPLIT = "pdf_split"
     const val PDF_ORGANIZE = "pdf_organize"
@@ -104,6 +106,19 @@ data class ToolDefinition(
 object ToolCatalog {
 
     val tools: List<ToolDefinition> = listOf(
+        // Phase 7: Unified Edit PDF Studio
+        ToolDefinition(
+            id = ToolIds.PDF_EDIT,
+            category = ToolCategory.PDF,
+            titleRes = R.string.tool_pdf_edit_title,
+            descriptionRes = R.string.tool_pdf_edit_desc,
+            keywords = listOf(
+                "edit", "annotate", "highlight", "draw", "redact", "stamp", "watermark", "sign", "pdf",
+                "تعديل", "تظليل", "كتابة", "طمس", "توقيع"
+            ),
+            icon = Icons.Rounded.EditNote,
+            acceptedMimeTypes = listOf("application/pdf")
+        ),
         // Phase 2: PDF tools
         ToolDefinition(
             id = ToolIds.PDF_MERGE,

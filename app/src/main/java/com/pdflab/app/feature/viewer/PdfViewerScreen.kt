@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -115,6 +116,7 @@ private data class QuickHandoffAction(
 )
 
 private val QuickHandoffTools = listOf(
+    QuickHandoffAction(ToolIds.PDF_EDIT, R.string.viewer_handoff_edit, Icons.Rounded.EditNote),
     QuickHandoffAction(ToolIds.PDF_ORGANIZE, R.string.viewer_handoff_organize, Icons.Rounded.Reorder),
     QuickHandoffAction(ToolIds.PDF_COMPRESS, R.string.viewer_handoff_compress, Icons.Rounded.Compress),
     QuickHandoffAction(ToolIds.PDF_SIGN, R.string.viewer_handoff_sign, Icons.Rounded.Draw),

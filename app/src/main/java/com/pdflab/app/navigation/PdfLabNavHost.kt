@@ -46,6 +46,7 @@ import com.pdflab.app.feature.home.HomeScreen
 import com.pdflab.app.feature.home.HomeViewModel
 import com.pdflab.app.feature.home.ToolRowCard
 import com.pdflab.app.feature.image.ImageToolScreen
+import com.pdflab.app.feature.pdf.PdfEditScreen
 import com.pdflab.app.feature.pdf.PdfOrganizeScreen
 import com.pdflab.app.feature.pdf.PdfScanScreen
 import com.pdflab.app.feature.pdf.PdfSignScreen
@@ -184,6 +185,15 @@ fun PdfLabNavHost(container: AppContainer) {
                 )
 
                 tool.category == ToolCategory.CONVERT -> ConvertToolScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack,
+                    onOpenPdfInViewer = openResultPdf
+                )
+
+                tool.id == ToolIds.PDF_EDIT -> PdfEditScreen(
                     tool = tool,
                     container = container,
                     isFavorite = isFav,
