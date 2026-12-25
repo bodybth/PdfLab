@@ -560,4 +560,10 @@
     <string name="counter_speaking_time">Speaking time</string>
     <string name="counter_top_words">Top frequent words</string>
     <string name="counter_copy_stats">Copy stats</string>
+
+    <!-- Real-device fixes & polish -->
+    <string name="pdf_numbers_start_from_page">Start applying on page (1–%1$d)</string>
+    <string name="pdf_numbers_start_from_page_hint">Leave 1 for all pages, or set to 2+ to skip cover pages</string>
+    <string name="bg_remove_preparing_model_title">Preparing on-device AI model…</string>
+    <string name="bg_remove_preparing_model_desc">One-time setup via Google Play Services. Segmentation will start automatically as soon as it finishes.</string>
 </resources>

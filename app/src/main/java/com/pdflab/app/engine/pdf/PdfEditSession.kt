@@ -129,9 +129,30 @@ data class EditPageNumberConfig(
     val enabled: Boolean = false,
     val position: PageNumberPosition = PageNumberPosition.BOTTOM_CENTER,
     val format: PageNumberFormat = PageNumberFormat.NUMBER_OF_TOTAL,
+    val startFromPage: Int = 1,
     val startNumber: Int = 1,
     val fontSize: Float = 11f
-)
+) {
+    /**
+     * Returns the formatted page number label for [pageIndexZeroBased], or `null` if numbering
+     * is disabled or this page precedes [startFromPage] (e.g. skipped cover page).
+     */
+    fun formatLabelForPage(pageIndexZeroBased: Int, totalPages: Int): String? {
+        if (!enabled || totalPages <= 0) return null
+        val oneBasedPage = pageIndexZeroBased + 1
+        val firstAppliedPage = startFromPage.coerceAtLeast(1)
+        if (oneBasedPage < firstAppliedPage) return null
+        val numberedOffset = oneBasedPage - firstAppliedPage
+        val pageNum = startNumber + numberedOffset
+        val numberedPagesCount = (totalPages - firstAppliedPage + 1).coerceAtLeast(1)
+        val totalNum = startNumber + numberedPagesCount - 1
+        return when (format) {
+            PageNumberFormat.NUMBER_ONLY -> "$pageNum"
+            PageNumberFormat.NUMBER_OF_TOTAL -> "$pageNum / $totalNum"
+            PageNumberFormat.PAGE_X_OF_Y -> "Page $pageNum of $totalNum"
+        }
+    }
+}
 
 data class EditMetadataConfig(
     val title: String = "",

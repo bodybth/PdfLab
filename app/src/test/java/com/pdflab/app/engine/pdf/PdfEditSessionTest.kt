@@ -124,4 +124,28 @@ class PdfEditSessionTest {
         // Delete single remaining page must still fail
         assertFalse(controller.deletePages(setOf(pageId)))
     }
+
+    @Test
+    fun pageNumberConfigSkipsCoverPagesBeforeStartFromPage() {
+        val cfgStart1 = EditPageNumberConfig(
+            enabled = true,
+            format = PageNumberFormat.NUMBER_OF_TOTAL,
+            startFromPage = 2,
+            startNumber = 1
+        )
+        assertNull("Page 1 (cover) must be unnumbered", cfgStart1.formatLabelForPage(0, totalPages = 5))
+        assertEquals("1 / 4", cfgStart1.formatLabelForPage(1, totalPages = 5))
+        assertEquals("2 / 4", cfgStart1.formatLabelForPage(2, totalPages = 5))
+        assertEquals("4 / 4", cfgStart1.formatLabelForPage(4, totalPages = 5))
+
+        val cfgStart2 = EditPageNumberConfig(
+            enabled = true,
+            format = PageNumberFormat.NUMBER_OF_TOTAL,
+            startFromPage = 2,
+            startNumber = 2
+        )
+        assertNull(cfgStart2.formatLabelForPage(0, totalPages = 5))
+        assertEquals("2 / 5", cfgStart2.formatLabelForPage(1, totalPages = 5))
+        assertEquals("5 / 5", cfgStart2.formatLabelForPage(4, totalPages = 5))
+    }
 }

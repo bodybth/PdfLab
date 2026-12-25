@@ -1044,6 +1044,7 @@ internal fun EditLayoutSheet(
     watermark: EditWatermarkConfig,
     pageNumbers: EditPageNumberConfig,
     metadata: EditMetadataConfig,
+    pageCount: Int = 1,
     onDismiss: () -> Unit,
     onApplyWatermark: (EditWatermarkConfig) -> Unit,
     onApplyPageNumbers: (EditPageNumberConfig) -> Unit,
@@ -1063,6 +1064,7 @@ internal fun EditLayoutSheet(
     var pnEnabled by remember(pageNumbers) { mutableStateOf(pageNumbers.enabled) }
     var pnPosition by remember(pageNumbers) { mutableStateOf(pageNumbers.position) }
     var pnFormat by remember(pageNumbers) { mutableStateOf(pageNumbers.format) }
+    var pnStartFromPageText by remember(pageNumbers) { mutableStateOf(pageNumbers.startFromPage.toString()) }
     var pnStartText by remember(pageNumbers) { mutableStateOf(pageNumbers.startNumber.toString()) }
     var pnFontSize by remember(pageNumbers) { mutableFloatStateOf(pageNumbers.fontSize) }
 
@@ -1210,6 +1212,15 @@ internal fun EditLayoutSheet(
                                     )
                                 }
                             }
+                            val maxStartPage = pageCount.coerceAtLeast(1)
+                            OutlinedTextField(
+                                value = pnStartFromPageText,
+                                onValueChange = { pnStartFromPageText = it.filter(Char::isDigit).take(4) },
+                                label = { Text(stringResource(R.string.pdf_numbers_start_from_page, maxStartPage)) },
+                                supportingText = { Text(stringResource(R.string.pdf_numbers_start_from_page_hint)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                             OutlinedTextField(
                                 value = pnStartText,
                                 onValueChange = { pnStartText = it.filter(Char::isDigit).take(4) },
@@ -1222,11 +1233,14 @@ internal fun EditLayoutSheet(
                         }
                         Button(
                             onClick = {
+                                val maxStartPage = pageCount.coerceAtLeast(1)
+                                val parsedStartFrom = pnStartFromPageText.toIntOrNull()?.coerceIn(1, maxStartPage) ?: 1
                                 onApplyPageNumbers(
                                     EditPageNumberConfig(
                                         enabled = pnEnabled,
                                         position = pnPosition,
                                         format = pnFormat,
+                                        startFromPage = parsedStartFrom,
                                         startNumber = pnStartText.toIntOrNull()?.coerceAtLeast(1) ?: 1,
                                         fontSize = pnFontSize
                                     )

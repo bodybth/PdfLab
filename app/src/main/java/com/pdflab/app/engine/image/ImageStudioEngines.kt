@@ -1,15 +1,23 @@
 package com.pdflab.app.engine.image
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
 import androidx.exifinterface.media.ExifInterface
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
@@ -25,6 +33,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. Background Remover & ID Photo Maker (ML Kit Subject Segmentation)
@@ -51,12 +60,122 @@ data class BgRemoveOptions(
     val quality: Int = 95
 )
 
+enum class MlKitModuleProvisionState {
+    IDLE,
+    INSTALLING,
+    READY,
+    UNAVAILABLE
+}
+
 class SubjectSegmentationUnavailableException(
     message: String,
     cause: Throwable? = null
 ) : IllegalStateException(message, cause)
 
 object ImageBgRemoveEngine {
+
+    /**
+     * Checks availability of the on-device ML Kit Subject Segmentation module via Google Play
+     * Services [ModuleInstall] and triggers one-time provisioning cleanly if needed.
+     * Invokes [onStateChange] with [MlKitModuleProvisionState.INSTALLING] while downloading so the
+     * UI shows a calm progress notice instead of an error card, and resolves `true` once ready.
+     */
+    suspend fun ensureSubjectSegmentationModule(
+        context: Context,
+        onStateChange: (MlKitModuleProvisionState) -> Unit = {}
+    ): Boolean {
+        currentCoroutineContext().ensureActive()
+        val segmenter = try {
+            val opts = SubjectSegmenterOptions.Builder()
+                .enableForegroundConfidenceMask()
+                .build()
+            SubjectSegmentation.getClient(opts)
+        } catch (_: Throwable) {
+            onStateChange(MlKitModuleProvisionState.UNAVAILABLE)
+            return false
+        }
+
+        val moduleInstallClient = try {
+            ModuleInstall.getClient(context.applicationContext)
+        } catch (_: Throwable) {
+            runCatching { segmenter.close() }
+            onStateChange(MlKitModuleProvisionState.UNAVAILABLE)
+            return false
+        }
+
+        try {
+            val alreadyAvailable = runCatching {
+                suspendCancellableCoroutine<Boolean> { cont ->
+                    moduleInstallClient.areModulesAvailable(segmenter)
+                        .addOnSuccessListener { resp ->
+                            if (cont.isActive) cont.resume(resp.areModulesAvailable())
+                        }
+                        .addOnFailureListener {
+                            if (cont.isActive) cont.resume(false)
+                        }
+                }
+            }.getOrDefault(false)
+
+            if (alreadyAvailable) {
+                onStateChange(MlKitModuleProvisionState.READY)
+                return true
+            }
+
+            currentCoroutineContext().ensureActive()
+            onStateChange(MlKitModuleProvisionState.INSTALLING)
+
+            val installed = runCatching {
+                suspendCancellableCoroutine<Boolean> { cont ->
+                    var registeredListener: InstallStatusListener? = null
+                    fun finish(success: Boolean) {
+                        registeredListener?.let { l ->
+                            runCatching { moduleInstallClient.unregisterListener(l) }
+                            registeredListener = null
+                        }
+                        if (cont.isActive) cont.resume(success)
+                    }
+
+                    val listener = InstallStatusListener { update ->
+                        when (update.installState) {
+                            ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> finish(true)
+                            ModuleInstallStatusUpdate.InstallState.STATE_FAILED,
+                            ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> finish(false)
+                            else -> Unit
+                        }
+                    }
+                    registeredListener = listener
+                    cont.invokeOnCancellation {
+                        registeredListener?.let { l ->
+                            runCatching { moduleInstallClient.unregisterListener(l) }
+                            registeredListener = null
+                        }
+                    }
+
+                    val request = ModuleInstallRequest.newBuilder()
+                        .addApi(segmenter)
+                        .setListener(listener)
+                        .build()
+
+                    moduleInstallClient.installModules(request)
+                        .addOnSuccessListener { resp ->
+                            if (resp.areModulesAlreadyInstalled()) {
+                                finish(true)
+                            }
+                        }
+                        .addOnFailureListener {
+                            finish(false)
+                        }
+                }
+            }.getOrDefault(false)
+
+            onStateChange(
+                if (installed) MlKitModuleProvisionState.READY else MlKitModuleProvisionState.UNAVAILABLE
+            )
+            return installed
+        } finally {
+            runCatching { segmenter.close() }
+        }
+    }
 
     /**
      * Runs on-device ML Kit Subject Segmentation and returns a width * height foreground
@@ -183,7 +302,7 @@ object ImageBgRemoveEngine {
             cropW = (h * targetAspect).roundToInt().coerceIn(1, w)
         } else {
             cropW = w
-            cropH = (w / targetAspect).roundToInt().coerceIn(1, h)
+            cropH = (w / targetAspect).roundToInt().coerceAtLeast(1).coerceAtMost(h)
         }
         val x = ((w - cropW) / 2f).roundToInt().coerceIn(0, w - cropW)
         // Slightly top-weighted framing (35%) keeps head/shoulders well centered for ID photos
@@ -227,7 +346,7 @@ object ImageBgRemoveEngine {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. Image Stitcher (Vertical / Horizontal Collage)
+// 2. Image Stitcher (High-Resolution Vertical / Horizontal Collage)
 // ─────────────────────────────────────────────────────────────────────────────
 
 enum class StitchDirection {
@@ -240,12 +359,104 @@ data class StitchOptions(
     val spacingPx: Int = 8,
     val backgroundColorArgb: Int = Color.WHITE,
     val format: OutputImageFormat = OutputImageFormat.PNG,
-    val quality: Int = 92,
-    val maxCrossAxisPx: Int = 2048,
-    val maxTotalLengthPx: Int = 12000
+    val quality: Int = 95,
+    val maxCrossAxisPx: Int = 2400,
+    val maxTotalPixels: Long = 36_000_000L
 )
 
 object ImageStitchEngine {
+
+    private data class OrientedDims(
+        val width: Int,
+        val height: Int,
+        val orientation: Int
+    )
+
+    /**
+     * Reads EXIF-oriented dimensions without allocating pixel memory.
+     */
+    private fun readOrientedDimensions(file: File): OrientedDims {
+        val orientation = runCatching {
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        var w = bounds.outWidth
+        var h = bounds.outHeight
+
+        if (w <= 0 || h <= 0) {
+            // Fallback for HEIC or formats where BitmapFactory bounds need full decoder
+            val fallback = ImageEngine.decodeImage(file, maxDimension = 4096)
+            w = fallback.width
+            h = fallback.height
+            fallback.recycle()
+            return OrientedDims(w.coerceAtLeast(1), h.coerceAtLeast(1), ExifInterface.ORIENTATION_NORMAL)
+        }
+
+        val swapped = orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+            orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+            orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+            orientation == ExifInterface.ORIENTATION_TRANSVERSE
+        return if (swapped) {
+            OrientedDims(h.coerceAtLeast(1), w.coerceAtLeast(1), orientation)
+        } else {
+            OrientedDims(w.coerceAtLeast(1), h.coerceAtLeast(1), orientation)
+        }
+    }
+
+    /**
+     * Decodes [file] at full sharpness respecting EXIF orientation without aggressively
+     * downsampling below [targetWidth] x [targetHeight].
+     */
+    private fun decodeForStitchTarget(
+        file: File,
+        dims: OrientedDims,
+        targetWidth: Int,
+        targetHeight: Int
+    ): Bitmap {
+        val ext = file.extension.lowercase(Locale.US)
+        if ((ext == "heic" || ext == "heif") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = ImageDecoder.createSource(file)
+            return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                if (info.size.width > targetWidth * 2 && info.size.height > targetHeight * 2) {
+                    decoder.setTargetSize(targetWidth.coerceAtLeast(1), targetHeight.coerceAtLeast(1))
+                }
+            }
+        }
+
+        // Only choose inSampleSize > 1 if the subsampled image STILL exceeds targetWidth & targetHeight
+        // so we never throw away sharpness before drawing onto the stitched canvas.
+        var sample = 1
+        while ((dims.width / (sample * 2)) >= targetWidth && (dims.height / (sample * 2)) >= targetHeight) {
+            sample *= 2
+        }
+
+        val decoded = BitmapFactory.decodeFile(
+            file.absolutePath,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+        ) ?: error("Unable to decode image: ${file.name}")
+
+        val matrix = Matrix()
+        when (dims.orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            else -> return decoded
+        }
+        val oriented = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        if (oriented !== decoded) decoded.recycle()
+        return oriented
+    }
 
     suspend fun stitch(
         inputs: List<File>,
@@ -255,90 +466,100 @@ object ImageStitchEngine {
     ): ImageSizeSummary {
         require(inputs.size >= 2) { "Select at least 2 images to stitch" }
         val spacing = options.spacingPx.coerceIn(0, 64)
-        val bitmaps = mutableListOf<Bitmap>()
-        var totalInputBytes = 0L
 
+        // Pass 1: inspect exact EXIF-oriented dimensions without loading all bitmaps into RAM
+        var totalInputBytes = 0L
+        val dimsList = inputs.mapIndexed { idx, file ->
+            currentCoroutineContext().ensureActive()
+            totalInputBytes += file.length()
+            onProgress(((idx + 1).toFloat() / inputs.size.toFloat()) * 0.15f)
+            readOrientedDimensions(file)
+        }
+
+        val crossCeiling = options.maxCrossAxisPx.coerceAtLeast(256)
+        val crossTarget = when (options.direction) {
+            StitchDirection.VERTICAL -> dimsList.maxOf { it.width }.coerceAtMost(crossCeiling)
+            StitchDirection.HORIZONTAL -> dimsList.maxOf { it.height }.coerceAtMost(crossCeiling)
+        }.coerceAtLeast(1)
+
+        // Compute normalized target sizes per image preserving exact aspect ratios
+        val rawSizes = dimsList.map { d ->
+            if (options.direction == StitchDirection.VERTICAL) {
+                val scale = crossTarget.toFloat() / d.width.toFloat()
+                crossTarget to (d.height * scale).roundToInt().coerceAtLeast(1)
+            } else {
+                val scale = crossTarget.toFloat() / d.height.toFloat()
+                (d.width * scale).roundToInt().coerceAtLeast(1) to crossTarget
+            }
+        }
+
+        val rawOutW: Long
+        val rawOutH: Long
+        if (options.direction == StitchDirection.VERTICAL) {
+            rawOutW = crossTarget.toLong()
+            rawOutH = rawSizes.sumOf { it.second.toLong() } + spacing.toLong() * (rawSizes.size - 1)
+        } else {
+            rawOutW = rawSizes.sumOf { it.first.toLong() } + spacing.toLong() * (rawSizes.size - 1)
+            rawOutH = crossTarget.toLong()
+        }
+
+        // Apply proportional safety scale ONLY if total canvas pixels exceed the ~36 MP memory ceiling
+        val totalPixels = rawOutW * rawOutH
+        val pixelCeiling = options.maxTotalPixels.coerceAtLeast(1_000_000L)
+        val globalScale = if (totalPixels > pixelCeiling) {
+            sqrt(pixelCeiling.toDouble() / totalPixels.toDouble()).toFloat()
+        } else {
+            1f
+        }
+
+        val finalSpacing = (spacing * globalScale).roundToInt()
+        val finalSizes = rawSizes.map { (w, h) ->
+            (w * globalScale).roundToInt().coerceAtLeast(1) to
+                (h * globalScale).roundToInt().coerceAtLeast(1)
+        }
+
+        val outW: Int
+        val outH: Int
+        if (options.direction == StitchDirection.VERTICAL) {
+            outW = finalSizes.first().first
+            outH = finalSizes.sumOf { it.second } + finalSpacing * (finalSizes.size - 1)
+        } else {
+            outW = finalSizes.sumOf { it.first } + finalSpacing * (finalSizes.size - 1)
+            outH = finalSizes.first().second
+        }
+
+        currentCoroutineContext().ensureActive()
+        val stitched = Bitmap.createBitmap(outW.coerceAtLeast(1), outH.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         try {
+            val canvas = Canvas(stitched)
+            canvas.drawColor(options.backgroundColorArgb)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+
+            // Pass 2: stream-decode each image cleanly at full target sharpness, draw, and immediately recycle
+            var cursor = 0
             inputs.forEachIndexed { idx, file ->
                 currentCoroutineContext().ensureActive()
-                totalInputBytes += file.length()
-                bitmaps += ImageEngine.decodeImage(file, maxDimension = options.maxCrossAxisPx)
-                onProgress(((idx + 1).toFloat() / inputs.size.toFloat()) * 0.45f)
-            }
-
-            val crossTarget = when (options.direction) {
-                StitchDirection.VERTICAL -> bitmaps.maxOf { it.width }.coerceAtMost(options.maxCrossAxisPx)
-                StitchDirection.HORIZONTAL -> bitmaps.maxOf { it.height }.coerceAtMost(options.maxCrossAxisPx)
-            }.coerceAtLeast(1)
-
-            // Compute normalized target sizes per image
-            val rawSizes = bitmaps.map { bmp ->
-                if (options.direction == StitchDirection.VERTICAL) {
-                    val scale = crossTarget.toFloat() / bmp.width.coerceAtLeast(1).toFloat()
-                    crossTarget to (bmp.height * scale).roundToInt().coerceAtLeast(1)
-                } else {
-                    val scale = crossTarget.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
-                    (bmp.width * scale).roundToInt().coerceAtLeast(1) to crossTarget
-                }
-            }
-
-            val totalSpacing = spacing * (bitmaps.size - 1)
-            val rawLongAxis = rawSizes.sumOf { (w, h) ->
-                if (options.direction == StitchDirection.VERTICAL) h else w
-            } + totalSpacing
-
-            // Downscale proportionally if total stitched strip would exceed safe memory cap
-            val globalScale = if (rawLongAxis > options.maxTotalLengthPx) {
-                options.maxTotalLengthPx.toFloat() / rawLongAxis.toFloat()
-            } else {
-                1f
-            }
-
-            val finalSpacing = (spacing * globalScale).roundToInt()
-            val finalSizes = rawSizes.map { (w, h) ->
-                (w * globalScale).roundToInt().coerceAtLeast(1) to
-                    (h * globalScale).roundToInt().coerceAtLeast(1)
-            }
-
-            val outW: Int
-            val outH: Int
-            if (options.direction == StitchDirection.VERTICAL) {
-                outW = finalSizes.first().first
-                outH = finalSizes.sumOf { it.second } + finalSpacing * (finalSizes.size - 1)
-            } else {
-                outW = finalSizes.sumOf { it.first } + finalSpacing * (finalSizes.size - 1)
-                outH = finalSizes.first().second
-            }
-
-            currentCoroutineContext().ensureActive()
-            val stitched = Bitmap.createBitmap(outW.coerceAtLeast(1), outH.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-            try {
-                val canvas = Canvas(stitched)
-                canvas.drawColor(options.backgroundColorArgb)
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
-                var cursor = 0
-                bitmaps.forEachIndexed { idx, bmp ->
-                    currentCoroutineContext().ensureActive()
-                    val (tw, th) = finalSizes[idx]
+                val (tw, th) = finalSizes[idx]
+                val bmp = decodeForStitchTarget(file, dimsList[idx], tw, th)
+                try {
                     val dst = if (options.direction == StitchDirection.VERTICAL) {
                         Rect(0, cursor, tw, cursor + th).also { cursor += th + finalSpacing }
                     } else {
                         Rect(cursor, 0, cursor + tw, th).also { cursor += tw + finalSpacing }
                     }
                     canvas.drawBitmap(bmp, null, dst, paint)
-                    onProgress(0.45f + ((idx + 1).toFloat() / bitmaps.size.toFloat()) * 0.35f)
+                } finally {
+                    bmp.recycle()
                 }
-
-                currentCoroutineContext().ensureActive()
-                ImageEngine.encodeBitmap(stitched, options.format, options.quality, output)
-                onProgress(1f)
-                return ImageSizeSummary(totalInputBytes, output.length(), stitched.width, stitched.height)
-            } finally {
-                stitched.recycle()
+                onProgress(0.15f + ((idx + 1).toFloat() / inputs.size.toFloat()) * 0.65f)
             }
+
+            currentCoroutineContext().ensureActive()
+            ImageEngine.encodeBitmap(stitched, options.format, options.quality, output)
+            onProgress(1f)
+            return ImageSizeSummary(totalInputBytes, output.length(), stitched.width, stitched.height)
         } finally {
-            bitmaps.forEach { it.recycle() }
+            stitched.recycle()
         }
     }
 }

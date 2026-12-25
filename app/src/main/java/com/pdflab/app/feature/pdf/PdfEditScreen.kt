@@ -759,6 +759,7 @@ fun PdfEditScreen(
             watermark = state.session.watermark,
             pageNumbers = state.session.pageNumbers,
             metadata = state.session.metadata,
+            pageCount = totalPages,
             onDismiss = {
                 showLayoutSheet = false
                 vm.selectTab(EditStudioTab.ANNOTATE)
@@ -852,39 +853,38 @@ private fun PdfEditPageCanvas(
     var activeRedactEnd by remember(page.id) { mutableStateOf<EditPoint?>(null) }
     var liveDraggingAnnotation by remember(page.id) { mutableStateOf<PageAnnotation?>(null) }
 
-    val rawBitmap by produceState<Bitmap?>(
-        initialValue = cache.getCached(page.sourceFile, page.sourcePageIndex, targetWidth = 1080),
-        key1 = page.sourceFilePath,
-        key2 = page.sourcePageIndex
+    // Keyed strictly on page identity, source file, source page index, and rotation so switching
+    // pages or rotating immediately loads the exact target page bitmap (never stuck on Page 1).
+    var displayBitmap by remember(
+        page.id,
+        page.sourceFilePath,
+        page.sourcePageIndex,
+        page.rotationDegrees
     ) {
-        if (value == null) {
-            value = cache.loadThumbnail(
+        mutableStateOf(
+            cache.getCached(
                 file = page.sourceFile,
                 pageIndex = page.sourcePageIndex,
-                isImage = page.isImage,
-                targetWidth = 1080
+                targetWidth = 1080,
+                rotationDegrees = page.rotationDegrees
             )
-        }
+        )
     }
 
-    // Pre-rotate display bitmap when page has a non-zero rotation so visual coordinates stay 1:1
-    val displayBitmap by produceState<Bitmap?>(
-        initialValue = if (page.rotationDegrees % 360 == 0) rawBitmap else null,
-        key1 = rawBitmap,
-        key2 = page.rotationDegrees
+    LaunchedEffect(
+        page.id,
+        page.sourceFilePath,
+        page.sourcePageIndex,
+        page.rotationDegrees
     ) {
-        val src = rawBitmap
-        val rot = ((page.rotationDegrees % 360) + 360) % 360
-        if (src == null || src.isRecycled) {
-            value = null
-        } else if (rot == 0) {
-            value = src
-        } else {
-            value = withContext(Dispatchers.Default) {
-                val m = Matrix().apply { postRotate(rot.toFloat()) }
-                Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
-            }
-        }
+        val loaded = cache.loadThumbnail(
+            file = page.sourceFile,
+            pageIndex = page.sourcePageIndex,
+            isImage = page.isImage,
+            targetWidth = 1080,
+            rotationDegrees = page.rotationDegrees
+        )
+        displayBitmap = loaded
     }
 
     val latestTool by rememberUpdatedState(activeTool)
@@ -1302,15 +1302,8 @@ private fun PdfEditPageCanvas(
                         }
                     }
 
-                    // 5. Live Page Number Preview
-                    if (pageNumbers.enabled) {
-                        val num = pageNumbers.startNumber + pageIndex
-                        val tot = pageNumbers.startNumber + totalPages - 1
-                        val label = when (pageNumbers.format) {
-                            PageNumberFormat.NUMBER_ONLY -> "$num"
-                            PageNumberFormat.NUMBER_OF_TOTAL -> "$num / $tot"
-                            PageNumberFormat.PAGE_X_OF_Y -> "Page $num of $tot"
-                        }
+                    // 5. Live Page Number Preview (respects startFromPage for cover page skip)
+                    pageNumbers.formatLabelForPage(pageIndex, totalPages)?.let { label ->
                         val align = when (pageNumbers.position) {
                             PageNumberPosition.BOTTOM_START -> Alignment.BottomStart
                             PageNumberPosition.BOTTOM_CENTER -> Alignment.BottomCenter

@@ -100,6 +100,7 @@ import com.pdflab.app.engine.image.ImageGridSplitEngine
 import com.pdflab.app.engine.image.ImageMetadataEngine
 import com.pdflab.app.engine.image.ImageMetadataReport
 import com.pdflab.app.engine.image.ImageStitchEngine
+import com.pdflab.app.engine.image.MlKitModuleProvisionState
 import com.pdflab.app.engine.image.OutputImageFormat
 import com.pdflab.app.engine.image.SplitMode
 import com.pdflab.app.engine.image.StitchDirection
@@ -152,6 +153,7 @@ fun ImageBgRemoveScreen(
     var cachedMask by remember { mutableStateOf<FloatArray?>(null) }
     var processedPreview by remember { mutableStateOf<Bitmap?>(null) }
     var isSegmenting by remember { mutableStateOf(false) }
+    var moduleState by remember { mutableStateOf(MlKitModuleProvisionState.IDLE) }
     var unavailableNotice by remember { mutableStateOf<String?>(null) }
     var retryCounter by remember { mutableIntStateOf(0) }
     var pendingSaveOutput by remember { mutableStateOf<ToolOutput?>(null) }
@@ -190,7 +192,7 @@ fun ImageBgRemoveScreen(
         }
     }
 
-    // Load preview bitmap and compute ML Kit foreground confidence mask once per picked image
+    // Load preview bitmap, ensure ML Kit model is provisioned cleanly via ModuleInstall, then segment
     LaunchedEffect(pickedFiles, retryCounter) {
         val first = pickedFiles.firstOrNull()
         if (first == null) {
@@ -200,11 +202,14 @@ fun ImageBgRemoveScreen(
             processedPreview = null
             cachedMask = null
             unavailableNotice = null
+            moduleState = MlKitModuleProvisionState.IDLE
             return@LaunchedEffect
         }
         isSegmenting = true
         unavailableNotice = null
-        val (bmp, mask, errMsg) = withContext(Dispatchers.IO) {
+        cachedMask = null
+
+        val decoded = withContext(Dispatchers.IO) {
             val tmpDir = container.workspace.createJobDir("bg_preview")
             try {
                 val staged = container.workspace.stageUriToFile(
@@ -213,23 +218,50 @@ fun ImageBgRemoveScreen(
                     tmpDir,
                     first.displayName.ifBlank { "input.jpg" }
                 )
-                val decoded = ImageEngine.decodeImage(staged, maxDimension = 900)
-                try {
-                    val m = ImageBgRemoveEngine.extractForegroundMaskMlKit(decoded)
-                    Triple(decoded, m, null)
-                } catch (_: SubjectSegmentationUnavailableException) {
-                    Triple(decoded, null, context.getString(R.string.bg_remove_unavailable_notice))
-                }
-            } catch (t: Throwable) {
-                Triple(null, null, t.message ?: context.getString(R.string.error_generic))
+                ImageEngine.decodeImage(staged, maxDimension = 900)
+            } catch (_: Throwable) {
+                null
             } finally {
                 container.workspace.cleanupJobDir(tmpDir)
             }
         }
+
         sourcePreview?.recycle()
-        sourcePreview = bmp
+        sourcePreview = decoded
+        if (decoded == null) {
+            unavailableNotice = context.getString(R.string.error_generic)
+            moduleState = MlKitModuleProvisionState.UNAVAILABLE
+            isSegmenting = false
+            return@LaunchedEffect
+        }
+
+        // Provision on-device ML Kit module cleanly; show calm progress while downloading
+        val ready = withContext(Dispatchers.IO) {
+            ImageBgRemoveEngine.ensureSubjectSegmentationModule(context) { nextState ->
+                moduleState = nextState
+            }
+        }
+        if (!ready) {
+            moduleState = MlKitModuleProvisionState.UNAVAILABLE
+            unavailableNotice = context.getString(R.string.bg_remove_unavailable_notice)
+            isSegmenting = false
+            return@LaunchedEffect
+        }
+
+        val (mask, errMsg) = withContext(Dispatchers.IO) {
+            try {
+                ImageBgRemoveEngine.extractForegroundMaskMlKit(decoded) to null
+            } catch (_: SubjectSegmentationUnavailableException) {
+                null to context.getString(R.string.bg_remove_unavailable_notice)
+            } catch (t: Throwable) {
+                null to (t.message ?: context.getString(R.string.error_generic))
+            }
+        }
         cachedMask = mask
         unavailableNotice = errMsg
+        if (errMsg != null) {
+            moduleState = MlKitModuleProvisionState.UNAVAILABLE
+        }
         isSegmenting = false
     }
 
@@ -309,7 +341,37 @@ fun ImageBgRemoveScreen(
             }
         },
         optionsContent = {
-            if (unavailableNotice != null) {
+            if (moduleState == MlKitModuleProvisionState.INSTALLING) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.5.dp
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.bg_remove_preparing_model_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.bg_remove_preparing_model_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else if (unavailableNotice != null) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -718,7 +780,7 @@ fun ImageStitchScreen(
                         spacingPx = spacingPx,
                         backgroundColorArgb = bgColor,
                         format = format,
-                        quality = 92
+                        quality = 95
                     )
                     vm.runWithWorkManager(jobPrefix = tool.id) { jobDir, onProgress ->
                         val staged = selected.mapIndexed { idx, pf ->

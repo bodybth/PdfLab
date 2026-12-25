@@ -692,5 +692,44 @@ class PdfVisualAndScanEngineTest {
             assertEquals(4, doc.getPage(0).resources.xObjectNames.count())
             assertEquals(1, doc.getPage(1).resources.xObjectNames.count())
         }
+
+        // Partial sheet (1 page in 2x2 grid with borders ON and cut lines OFF):
+        // trailing 3 empty cells must remain pure white with NO empty border rectangles
+        val partialOpts = MultiUpOptions(
+            pageSize = PdfPageSize.A4,
+            grid = MultiUpGrid.G2X2,
+            autoTrimWhiteMargins = false,
+            drawCutLines = false,
+            drawCellBorders = true
+        )
+        val partialPreview = PdfMultiUpEngine.renderSheetOnePreview(
+            sources = listOf(MultiUpSource(img1, isImage = true)),
+            options = partialOpts,
+            previewWidthPx = 400
+        )!!
+        val rect = PdfMultiUpEngine.sheetRect(PdfPageSize.A4)
+        val scale = partialPreview.width.toFloat() / rect.width
+        val partialCells = PdfMultiUpEngine.computeCellRects(
+            pageWidth = rect.width,
+            pageHeight = rect.height,
+            grid = MultiUpGrid.G2X2
+        )
+        // Check every pixel on the perimeter & interior of empty slot 1 (top-right) and slot 3 (bottom-right) is pure white
+        for (emptyIdx in listOf(1, 2, 3)) {
+            val cell = partialCells[emptyIdx]
+            val x0 = (cell.left * scale).toInt().coerceIn(0, partialPreview.width - 1)
+            val y0 = (cell.top * scale).toInt().coerceIn(0, partialPreview.height - 1)
+            val x1 = (cell.right * scale).toInt().coerceIn(0, partialPreview.width - 1)
+            val y1 = (cell.bottom * scale).toInt().coerceIn(0, partialPreview.height - 1)
+            assertEquals("Empty slot $emptyIdx top-left border must be white", Color.WHITE, partialPreview.getPixel(x0, y0))
+            assertEquals("Empty slot $emptyIdx center must be white", Color.WHITE, partialPreview.getPixel((x0 + x1) / 2, (y0 + y1) / 2))
+            assertEquals("Empty slot $emptyIdx bottom-right border must be white", Color.WHITE, partialPreview.getPixel(x1, y1))
+        }
+        // Occupied slot 0 center must contain the drawn image (non-white)
+        val occCell = partialCells[0]
+        val occCx = (((occCell.left + occCell.right) / 2f) * scale).toInt()
+        val occCy = (((occCell.top + occCell.bottom) / 2f) * scale).toInt()
+        assertTrue("Occupied slot 0 must contain drawn content", partialPreview.getPixel(occCx, occCy) != Color.WHITE)
+        partialPreview.recycle()
     }
 }

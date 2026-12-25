@@ -603,12 +603,23 @@ class PdfThumbnailCache(
         }
     }
 
-    fun cacheKey(file: File, pageIndex: Int, targetWidth: Int): String =
-        "${file.absolutePath}#$pageIndex@$targetWidth"
+    private fun normalizeRotation(degrees: Int): Int = ((degrees % 360) + 360) % 360
 
-    fun getCached(file: File, pageIndex: Int, targetWidth: Int = 280): Bitmap? {
+    fun cacheKey(
+        file: File,
+        pageIndex: Int,
+        targetWidth: Int,
+        rotationDegrees: Int = 0
+    ): String = "${file.absolutePath}#$pageIndex@$targetWidth#r${normalizeRotation(rotationDegrees)}"
+
+    fun getCached(
+        file: File,
+        pageIndex: Int,
+        targetWidth: Int = 280,
+        rotationDegrees: Int = 0
+    ): Bitmap? {
         if (closed) return null
-        val bmp = cache.get(cacheKey(file, pageIndex, targetWidth))
+        val bmp = cache.get(cacheKey(file, pageIndex, targetWidth, rotationDegrees))
         return if (bmp != null && !bmp.isRecycled) bmp else null
     }
 
@@ -618,37 +629,58 @@ class PdfThumbnailCache(
         isImage: Boolean,
         targetWidth: Int = 280,
         preferRgb565: Boolean = false,
-        throttled: Boolean = false
+        throttled: Boolean = false,
+        rotationDegrees: Int = 0
     ): Bitmap? {
         if (closed || !file.isFile) return null
         val clampedWidth = targetWidth.coerceIn(64, MAX_RENDER_WIDTH)
-        val key = cacheKey(file, pageIndex, clampedWidth)
-        getCached(file, pageIndex, clampedWidth)?.let { return it }
+        val normRot = normalizeRotation(rotationDegrees)
+        val key = cacheKey(file, pageIndex, clampedWidth, normRot)
+        getCached(file, pageIndex, clampedWidth, normRot)?.let { return it }
 
         val dispatcher = if (throttled) serialDecodeDispatcher else kotlinx.coroutines.Dispatchers.IO
         return kotlinx.coroutines.withContext(dispatcher) {
             currentCoroutineContext().ensureActive()
-            getCached(file, pageIndex, clampedWidth)?.let { return@withContext it }
+            getCached(file, pageIndex, clampedWidth, normRot)?.let { return@withContext it }
 
-            val rendered: Bitmap? = if (isImage) {
-                runCatching {
-                    PdfVisualEngine.decodeExifBitmap(
-                        file = file,
-                        maxDimension = (clampedWidth * 2).coerceAtMost(MAX_RENDER_HEIGHT),
-                        preferRgb565 = preferRgb565
-                    )
-                }.getOrNull()
-            } else {
-                renderPdfPageLocked(file, pageIndex, clampedWidth, preferRgb565)
+            val baseKey = cacheKey(file, pageIndex, clampedWidth, 0)
+            val baseBitmap: Bitmap? = getCached(file, pageIndex, clampedWidth, 0) ?: run {
+                val rendered: Bitmap? = if (isImage) {
+                    runCatching {
+                        PdfVisualEngine.decodeExifBitmap(
+                            file = file,
+                            maxDimension = (clampedWidth * 2).coerceAtMost(MAX_RENDER_HEIGHT),
+                            preferRgb565 = preferRgb565
+                        )
+                    }.getOrNull()
+                } else {
+                    renderPdfPageLocked(file, pageIndex, clampedWidth, preferRgb565)
+                }
+                if (rendered != null && !closed) {
+                    cache.put(baseKey, rendered)
+                }
+                rendered
             }
 
             if (throttled) {
                 kotlinx.coroutines.yield()
             }
             currentCoroutineContext().ensureActive()
-            if (rendered != null && !closed) {
-                cache.put(key, rendered)
-                rendered
+            if (baseBitmap == null || baseBitmap.isRecycled || closed) {
+                return@withContext null
+            }
+
+            if (normRot == 0) {
+                return@withContext baseBitmap
+            }
+
+            val rotated = runCatching {
+                val matrix = Matrix().apply { postRotate(normRot.toFloat()) }
+                Bitmap.createBitmap(baseBitmap, 0, 0, baseBitmap.width, baseBitmap.height, matrix, true)
+            }.getOrNull()
+            if (rotated != null && !closed) {
+                cache.put(key, rotated)
+                rotated
             } else {
                 null
             }

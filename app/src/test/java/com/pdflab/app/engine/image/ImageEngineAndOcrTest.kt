@@ -378,6 +378,23 @@ class ImageEngineAndOcrTest {
         )
         assertEquals(616, horizRes.width)
         assertEquals(200, horizRes.height)
+
+        // High-res tall screenshots (1080x1800 x 3) must keep full 1080px width and full 5420px height
+        val tall1 = createSamplePhoto("tall1.png", 1080, 1800, isPng = true)
+        val tall2 = createSamplePhoto("tall2.png", 1080, 1800, isPng = true)
+        val tall3 = createSamplePhoto("tall3.png", 1080, 1800, isPng = true)
+        val tallOut = File(tempFolder.root, "stitched_tall.jpg")
+        val tallRes = ImageStitchEngine.stitch(
+            inputs = listOf(tall1, tall2, tall3),
+            options = StitchOptions(
+                direction = StitchDirection.VERTICAL,
+                spacingPx = 10,
+                format = OutputImageFormat.JPEG
+            ),
+            output = tallOut
+        )
+        assertEquals("Full 1080px width must be preserved without inSampleSize blur", 1080, tallRes.width)
+        assertEquals("Full 5420px stitched height must be preserved", 5420, tallRes.height)
     }
 
     @Test

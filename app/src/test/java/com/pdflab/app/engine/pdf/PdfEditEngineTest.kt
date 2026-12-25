@@ -339,4 +339,93 @@ class PdfEditEngineTest {
         assertFalse("Partial output file must be deleted on cancel", outputPdf.exists())
         assertFalse("Scratch temp directory must be deleted on cancel", File(workDir, "edit_export_scratch").exists())
     }
+
+    @Test
+    fun thumbnailCacheRendersDistinctPagesAndRotationKeys() = runTest {
+        // Create 3-page PDF where each page has a distinct solid color block
+        val pdfFile = File(tempFolder.root, "distinct_pages.pdf")
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        PDDocument().use { doc ->
+            colors.forEach { color ->
+                val page = PDPage(PDRectangle.A4)
+                doc.addPage(page)
+                val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+                val xObj = LosslessFactory.createFromImage(doc, bmp)
+                bmp.recycle()
+                PDPageContentStream(doc, page).use { cs ->
+                    cs.drawImage(xObj, 40f, 100f, 500f, 600f)
+                }
+            }
+            doc.save(pdfFile)
+        }
+
+        PdfThumbnailCache().use { cache ->
+            val key0 = cache.cacheKey(pdfFile, pageIndex = 0, targetWidth = 400, rotationDegrees = 0)
+            val key1 = cache.cacheKey(pdfFile, pageIndex = 1, targetWidth = 400, rotationDegrees = 0)
+            val key0Rot90 = cache.cacheKey(pdfFile, pageIndex = 0, targetWidth = 400, rotationDegrees = 90)
+            assertTrue(key0 != key1)
+            assertTrue(key0 != key0Rot90)
+
+            val b0 = cache.loadThumbnail(pdfFile, pageIndex = 0, isImage = false, targetWidth = 400, rotationDegrees = 0)
+            val b1 = cache.loadThumbnail(pdfFile, pageIndex = 1, isImage = false, targetWidth = 400, rotationDegrees = 0)
+            val b2 = cache.loadThumbnail(pdfFile, pageIndex = 2, isImage = false, targetWidth = 400, rotationDegrees = 0)
+            val b0Rot = cache.loadThumbnail(pdfFile, pageIndex = 0, isImage = false, targetWidth = 400, rotationDegrees = 90)
+
+            assertTrue(b0 != null && b1 != null && b2 != null && b0Rot != null)
+            // Distinct pages must render distinct center pixel colors (never stuck on Page 1)
+            val c0 = b0!!.getPixel(b0.width / 2, b0.height / 2)
+            val c1 = b1!!.getPixel(b1.width / 2, b1.height / 2)
+            val c2 = b2!!.getPixel(b2.width / 2, b2.height / 2)
+            assertTrue("Page 0 ($c0) and Page 1 ($c1) must differ", c0 != c1)
+            assertTrue("Page 1 ($c1) and Page 2 ($c2) must differ", c1 != c2)
+            // 90° rotation swaps portrait width/height
+            assertTrue("Rotated bitmap must swap orientation", b0Rot!!.width > b0Rot.height)
+        }
+    }
+
+    @Test
+    fun exportWithStartFromPage2LeavesCoverPageUnnumberedAndNumbersRemainingPages() = runTest {
+        val sourcePdf = createSamplePdf("cover_skip.pdf", pageCount = 4)
+        val controller = PdfEditSessionController(
+            PdfEditSessionState.fromSourcePdf(sourcePdf, pageCount = 4)
+        )
+        controller.updatePageNumbers(
+            EditPageNumberConfig(
+                enabled = true,
+                position = PageNumberPosition.BOTTOM_CENTER,
+                format = PageNumberFormat.NUMBER_OF_TOTAL,
+                startFromPage = 2,
+                startNumber = 1,
+                fontSize = 12f
+            )
+        )
+
+        val workDir = File(tempFolder.root, "cover_work").apply { mkdirs() }
+        val outputPdf = File(tempFolder.root, "cover_out.pdf")
+        PdfEditEngine.exportEditedPdf(
+            session = controller.state,
+            exportOptions = EditExportOptions(),
+            workDir = workDir,
+            output = outputPdf
+        )
+
+        PDDocument.load(outputPdf).use { doc ->
+            assertEquals(4, doc.numberOfPages)
+            val stripper = PDFTextStripper()
+            fun textOf(oneBasedPage: Int): String {
+                stripper.startPage = oneBasedPage
+                stripper.endPage = oneBasedPage
+                return stripper.getText(doc)
+            }
+            val p1 = textOf(1)
+            val p2 = textOf(2)
+            val p3 = textOf(3)
+            val p4 = textOf(4)
+
+            assertFalse("Cover page 1 must NOT contain a page number (got: $p1)", p1.contains("/ 3"))
+            assertTrue("Page 2 must display 1 / 3 (got: $p2)", p2.contains("1 / 3"))
+            assertTrue("Page 3 must display 2 / 3 (got: $p3)", p3.contains("2 / 3"))
+            assertTrue("Page 4 must display 3 / 3 (got: $p4)", p4.contains("3 / 3"))
+        }
+    }
 }

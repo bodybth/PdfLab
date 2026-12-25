@@ -560,4 +560,10 @@
     <string name="counter_speaking_time">وقت التحدث</string>
     <string name="counter_top_words">أكثر الكلمات تكرارًا</string>
     <string name="counter_copy_stats">نسخ الإحصائيات</string>
+
+    <!-- Real-device fixes & polish -->
+    <string name="pdf_numbers_start_from_page">بدء الترقيم من الصفحة (1–%1$d)</string>
+    <string name="pdf_numbers_start_from_page_hint">اتركه 1 لجميع الصفحات، أو اختر 2 فأكثر لتخطي صفحة الغلاف</string>
+    <string name="bg_remove_preparing_model_title">جارٍ تجهيز نموذج الذكاء الاصطناعي على الجهاز…</string>
+    <string name="bg_remove_preparing_model_desc">إعداد لمرة واحدة عبر خدمات Google Play. سيبدأ عزل الخلفية تلقائيًا فور الانتهاء.</string>
 </resources>

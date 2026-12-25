@@ -233,9 +233,9 @@ object PdfMultiUpEngine {
                 if (pageBmp != null) {
                     val dst = fitInsideRect(pageBmp.width.toFloat(), pageBmp.height.toFloat(), cellRectPx)
                     canvas.drawBitmap(pageBmp, null, dst, imgPaint)
-                }
-                if (options.drawCellBorders) {
-                    canvas.drawRect(cellRectPx, borderPaint)
+                    if (options.drawCellBorders) {
+                        canvas.drawRect(cellRectPx, borderPaint)
+                    }
                 }
             }
 
@@ -274,6 +274,8 @@ object PdfMultiUpEngine {
 
     /**
      * Composes all pages from mixed PDF and image sources onto Multi-Up PDF sheets.
+     * Flattens inputs sequentially into uniform grid cells (`rows × cols`) so trailing unused
+     * slots on the final partial sheet stay cleanly blank with zero empty borders.
      */
     suspend fun composeMultiUpPdf(
         sources: List<MultiUpSource>,
@@ -340,9 +342,10 @@ object PdfMultiUpEngine {
                             trimmed.recycle()
                         }
 
+                        // Cell border is drawn strictly around occupied slots (never blank trailing slots)
                         if (options.drawCellBorders) {
                             cs.saveGraphicsState()
-                            cs.setStrokingColor(190, 198, 204)
+                            cs.setStrokingColor(190f / 255f, 198f / 255f, 204f / 255f)
                             cs.setLineWidth(0.6f)
                             cs.addRect(
                                 cell.left,
@@ -360,7 +363,7 @@ object PdfMultiUpEngine {
 
                     if (options.drawCutLines) {
                         cs.saveGraphicsState()
-                        cs.setStrokingColor(125, 134, 142)
+                        cs.setStrokingColor(125f / 255f, 134f / 255f, 142f / 255f)
                         cs.setLineWidth(0.65f)
                         cs.setLineDashPattern(floatArrayOf(5f, 4f), 0f)
                         val minY = options.marginPt
@@ -382,7 +385,7 @@ object PdfMultiUpEngine {
 
                         // Solid cross marks at grid intersections
                         cs.setLineDashPattern(floatArrayOf(), 0f)
-                        cs.setStrokingColor(85, 93, 100)
+                        cs.setStrokingColor(85f / 255f, 93f / 255f, 100f / 255f)
                         cs.setLineWidth(0.85f)
                         val arm = 5.5f
                         for (x in colDividers) {

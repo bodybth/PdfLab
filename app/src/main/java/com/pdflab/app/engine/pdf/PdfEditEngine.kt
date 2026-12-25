@@ -166,7 +166,8 @@ object PdfEditEngine {
                     val page = outDoc.getPage(idx)
                     val anns = session.annotationsForPage(pageItem.id)
                     val hasWm = watermarkXObj != null
-                    val hasNum = session.pageNumbers.enabled && pageNumFont != null
+                    val pageNumberLabel = session.pageNumbers.formatLabelForPage(idx, totalPages)
+                    val hasNum = pageNumberLabel != null && pageNumFont != null
 
                     if (anns.isNotEmpty() || hasWm || hasNum) {
                         val box = page.cropBox ?: page.mediaBox
@@ -262,13 +263,12 @@ object PdfEditEngine {
                             }
 
                             // 3c. Page numbers
-                            if (hasNum && pageNumFont != null) {
+                            if (pageNumberLabel != null && pageNumFont != null) {
                                 drawPageNumberOnVisualPage(
                                     cs = cs,
                                     font = pageNumFont,
                                     config = session.pageNumbers,
-                                    pageIndex = idx,
-                                    totalPages = totalPages,
+                                    label = pageNumberLabel,
                                     visW = visW,
                                     visH = visH
                                 )
@@ -536,18 +536,10 @@ object PdfEditEngine {
         cs: PDPageContentStream,
         font: PDFont,
         config: EditPageNumberConfig,
-        pageIndex: Int,
-        totalPages: Int,
+        label: String,
         visW: Float,
         visH: Float
     ) {
-        val pageNum = config.startNumber + pageIndex
-        val totalNum = config.startNumber + totalPages - 1
-        val label = when (config.format) {
-            PageNumberFormat.NUMBER_ONLY -> "$pageNum"
-            PageNumberFormat.NUMBER_OF_TOTAL -> "$pageNum / $totalNum"
-            PageNumberFormat.PAGE_X_OF_Y -> "Page $pageNum of $totalNum"
-        }
         val marginPt = 26f
         val fontSize = config.fontSize.coerceIn(8f, 24f)
         val textWidth = runCatching { font.getStringWidth(label) / 1000f * fontSize }.getOrDefault(label.length * fontSize * 0.5f)
