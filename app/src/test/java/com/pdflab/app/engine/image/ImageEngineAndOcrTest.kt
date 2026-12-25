@@ -18,14 +18,23 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import com.pdflab.app.engine.convert.IcoEncodeOptions
+import com.pdflab.app.engine.convert.IcoEncoderEngine
+import com.pdflab.app.engine.convert.IcoScaleMode
+import com.pdflab.app.engine.convert.IcoSizePreset
+import org.junit.Assert.assertFalse
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Random
 import java.util.zip.ZipFile
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImageEngineAndOcrTest {
 
     @get:Rule
@@ -283,5 +292,226 @@ class ImageEngineAndOcrTest {
         val araModel = File(receivedDataPath, "tessdata/ara.traineddata")
         assertTrue("Bundled eng.traineddata must be extracted", engModel.exists() && engModel.length() > 1_000_000L)
         assertTrue("Bundled ara.traineddata must be extracted", araModel.exists() && araModel.length() > 500_000L)
+    }
+
+    @Test
+    fun bgRemoverProducesTransparentCutoutAndIdPassportBackgroundWithCrop() = runTest {
+        val src = createSamplePhoto("portrait.png", 400, 400, isPng = true)
+        // Synthetic circular foreground mask centered in the image
+        val maskProvider: suspend (Bitmap) -> FloatArray = { bmp ->
+            val w = bmp.width
+            val h = bmp.height
+            val mask = FloatArray(w * h)
+            val cx = w / 2f
+            val cy = h / 2f
+            val r = w * 0.28f
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val dx = x - cx
+                    val dy = y - cy
+                    mask[y * w + x] = if (dx * dx + dy * dy <= r * r) 1f else 0f
+                }
+            }
+            mask
+        }
+
+        // Transparent cutout PNG
+        val cutoutOut = File(tempFolder.root, "cutout.png")
+        ImageBgRemoveEngine.process(
+            input = src,
+            options = BgRemoveOptions(mode = BgOutputMode.TRANSPARENT_PNG),
+            output = cutoutOut,
+            maskProvider = maskProvider
+        )
+        val cutoutBmp = BitmapFactory.decodeFile(cutoutOut.absolutePath)
+        assertEquals(0, Color.alpha(cutoutBmp.getPixel(5, 5)))
+        assertEquals(255, Color.alpha(cutoutBmp.getPixel(200, 200)))
+        cutoutBmp.recycle()
+
+        // Solid Passport Blue background + 35x45 mm ID crop
+        val idBlue = Color.rgb(43, 108, 176)
+        val idOut = File(tempFolder.root, "id_photo.png")
+        val idRes = ImageBgRemoveEngine.process(
+            input = src,
+            options = BgRemoveOptions(
+                mode = BgOutputMode.SOLID_BACKGROUND,
+                backgroundColorArgb = idBlue,
+                cropRatio = IdCropRatio.MM_35X45
+            ),
+            output = idOut,
+            maskProvider = maskProvider
+        )
+        val expectedAspect = 35f / 45f
+        val actualAspect = idRes.width.toFloat() / idRes.height.toFloat()
+        assertEquals(expectedAspect, actualAspect, 0.02f)
+
+        val idBmp = BitmapFactory.decodeFile(idOut.absolutePath)
+        val cornerPx = idBmp.getPixel(4, 4)
+        assertEquals(255, Color.alpha(cornerPx))
+        assertEquals(43, Color.red(cornerPx))
+        assertEquals(108, Color.green(cornerPx))
+        assertEquals(176, Color.blue(cornerPx))
+        idBmp.recycle()
+    }
+
+    @Test
+    fun imageStitcherNormalizesDimensionsVerticallyAndHorizontally() = runTest {
+        val img1 = createSamplePhoto("st1.png", 400, 200, isPng = true)
+        val img2 = createSamplePhoto("st2.png", 200, 200, isPng = true)
+
+        // Vertical: normalizes width to 400 -> img1(400x200) + 10px + img2(400x400) = 400x610
+        val vertOut = File(tempFolder.root, "stitched_v.png")
+        val vertRes = ImageStitchEngine.stitch(
+            inputs = listOf(img1, img2),
+            options = StitchOptions(direction = StitchDirection.VERTICAL, spacingPx = 10),
+            output = vertOut
+        )
+        assertEquals(400, vertRes.width)
+        assertEquals(610, vertRes.height)
+
+        // Horizontal: normalizes height to 200 -> img1(400x200) + 16px + img2(200x200) = 616x200
+        val horizOut = File(tempFolder.root, "stitched_h.png")
+        val horizRes = ImageStitchEngine.stitch(
+            inputs = listOf(img1, img2),
+            options = StitchOptions(direction = StitchDirection.HORIZONTAL, spacingPx = 16),
+            output = horizOut
+        )
+        assertEquals(616, horizRes.width)
+        assertEquals(200, horizRes.height)
+    }
+
+    @Test
+    fun gridAndCarouselSplitterProducesExactSliceCountAndValidZip() = runTest {
+        val src = createSamplePhoto("split_src.png", 600, 450, isPng = true)
+
+        // 3x3 Grid -> 9 slices
+        val gridWork = File(tempFolder.root, "grid_work").apply { mkdirs() }
+        val gridZip = File(tempFolder.root, "grid_3x3.zip")
+        val gridRes = ImageGridSplitEngine.split(
+            input = src,
+            options = GridSplitOptions(mode = SplitMode.GRID, rows = 3, cols = 3),
+            workDir = gridWork,
+            outputZip = gridZip
+        )
+        assertEquals(9, gridRes.sliceFiles.size)
+        ZipFile(gridZip).use { z -> assertEquals(9, z.size()) }
+
+        // 4-slide Carousel -> 4 slices
+        val carWork = File(tempFolder.root, "car_work").apply { mkdirs() }
+        val carZip = File(tempFolder.root, "carousel_4.zip")
+        val carRes = ImageGridSplitEngine.split(
+            input = src,
+            options = GridSplitOptions(mode = SplitMode.CAROUSEL, carouselSlides = 4),
+            workDir = carWork,
+            outputZip = carZip
+        )
+        assertEquals(4, carRes.sliceFiles.size)
+        assertTrue(carRes.sliceFiles.first().name.startsWith("slide_01"))
+        ZipFile(carZip).use { z -> assertEquals(4, z.size()) }
+    }
+
+    @Test
+    fun circleCropProducesTransparentCornersAndOpaqueCenterWithOptionalBorder() = runTest {
+        val src = createSamplePhoto("avatar_src.png", 500, 400, isPng = true)
+        val out = File(tempFolder.root, "avatar_circle.png")
+
+        val res = ImageCircleCropEngine.cropCircle(
+            input = src,
+            options = CircleCropOptions(
+                outputSizePx = 512,
+                showBorder = true,
+                borderThicknessFraction = 0.04f,
+                borderColorArgb = Color.WHITE
+            ),
+            output = out
+        )
+        assertEquals(512, res.width)
+        assertEquals(512, res.height)
+
+        val decoded = BitmapFactory.decodeFile(out.absolutePath)
+        assertEquals(0, Color.alpha(decoded.getPixel(2, 2)))
+        assertEquals(0, Color.alpha(decoded.getPixel(509, 2)))
+        assertEquals(0, Color.alpha(decoded.getPixel(2, 509)))
+        assertEquals(0, Color.alpha(decoded.getPixel(509, 509)))
+        assertEquals(255, Color.alpha(decoded.getPixel(256, 256)))
+        decoded.recycle()
+    }
+
+    @Test
+    fun imageMetadataInspectsGpsWarningAndStripsAllExifCleanly() = runTest {
+        val src = createSamplePhoto("gps_photo.jpg", 320, 240)
+        val exif = ExifInterface(src.absolutePath)
+        exif.setAttribute(ExifInterface.TAG_MAKE, "Canon")
+        exif.setAttribute(ExifInterface.TAG_MODEL, "EOS R6")
+        exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:12:25 10:30:00")
+        exif.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, "400")
+        exif.setLatLong(30.0444, 31.2357)
+        exif.saveAttributes()
+
+        val origBytes = src.readBytes()
+        val report = ImageMetadataEngine.inspect(src)
+        assertTrue("GPS privacy warning must trigger", report.hasGpsWarning)
+        assertTrue(report.cameraAndLens.any { it.second == "Canon" })
+        assertTrue(report.dateTime.isNotEmpty())
+        assertTrue(report.exposureAndIso.any { it.second.contains("400") })
+
+        val cleanOut = File(tempFolder.root, "gps_photo_clean.jpg")
+        ImageMetadataEngine.stripAllMetadata(src, cleanOut)
+
+        val cleanReport = ImageMetadataEngine.inspect(cleanOut)
+        assertFalse("GPS warning must be gone after stripping", cleanReport.hasGpsWarning)
+        assertEquals(0, cleanReport.totalExifTags)
+        // Original file must never be mutated
+        assertArrayEquals(origBytes, src.readBytes())
+    }
+
+    @Test
+    fun icoEncoderWritesValidWindowsIcoHeaderAndMultiSizePngEntries() = runTest {
+        val src = createSamplePhoto("app_logo.png", 512, 320, isPng = true)
+        val outIco = File(tempFolder.root, "favicon.ico")
+
+        val res = IcoEncoderEngine.convertToIco(
+            inputImage = src,
+            options = IcoEncodeOptions(
+                preset = IcoSizePreset.MULTI_BUNDLE,
+                scaleMode = IcoScaleMode.CENTER_FIT_PAD
+            ),
+            outputIco = outIco
+        )
+        assertEquals(listOf(16, 32, 48, 64, 128, 256), res.sizes)
+
+        val bytes = outIco.readBytes()
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0, buf.short.toInt()) // reserved
+        assertEquals(1, buf.short.toInt()) // type = ICO
+        val count = buf.short.toInt()
+        assertEquals(6, count)
+
+        val expectedDimBytes = listOf(16, 32, 48, 64, 128, 0) // 256 is encoded as 0 per ICO spec
+        for (i in 0 until count) {
+            val w = buf.get().toInt() and 0xFF
+            val h = buf.get().toInt() and 0xFF
+            val colorCount = buf.get().toInt() and 0xFF
+            val reserved = buf.get().toInt() and 0xFF
+            val planes = buf.short.toInt()
+            val bpp = buf.short.toInt()
+            val pngSize = buf.int
+            val offset = buf.int
+
+            assertEquals(expectedDimBytes[i], w)
+            assertEquals(expectedDimBytes[i], h)
+            assertEquals(0, colorCount)
+            assertEquals(0, reserved)
+            assertEquals(1, planes)
+            assertEquals(32, bpp)
+            assertTrue("PNG payload must be non-empty", pngSize > 24)
+            assertTrue("Offset + size within file", offset + pngSize <= bytes.size)
+
+            // Verify valid PNG signature at entry offset (89 50 4E 47)
+            assertEquals(0x89, bytes[offset].toInt() and 0xFF)
+            assertEquals(0x50, bytes[offset + 1].toInt() and 0xFF)
+            assertEquals(0x4E, bytes[offset + 2].toInt() and 0xFF)
+            assertEquals(0x47, bytes[offset + 3].toInt() and 0xFF)
+        }
     }
 }

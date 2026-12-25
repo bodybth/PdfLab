@@ -17,9 +17,9 @@ exifinterface = "1.4.2"
 tesseract = "4.9.0"
 commonmark = "0.33.0"
 commonsCsv = "1.14.1"
-media3 = "1.10.2"
 zxingCore = "3.5.4"
 mlkitDocumentScanner = "16.0.0"
+mlkitSubjectSegmentation = "16.0.0-beta1"
 junit = "4.13.2"
 robolectric = "4.16.1"
 androidxTestCore = "1.6.1"
@@ -39,10 +39,6 @@ androidx-camera-core = { group = "androidx.camera", name = "camera-core", versio
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
-
-androidx-media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
-androidx-media3-transformer = { group = "androidx.media3", name = "media3-transformer", version.ref = "media3" }
-androidx-media3-effect = { group = "androidx.media3", name = "media3-effect", version.ref = "media3" }
 
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
@@ -65,6 +61,7 @@ commonmark-tables = { group = "org.commonmark", name = "commonmark-ext-gfm-table
 commons-csv = { group = "org.apache.commons", name = "commons-csv", version.ref = "commonsCsv" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "mlkitDocumentScanner" }
+mlkit-subject-segmentation = { group = "com.google.android.gms", name = "play-services-mlkit-subject-segmentation", version.ref = "mlkitSubjectSegmentation" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }

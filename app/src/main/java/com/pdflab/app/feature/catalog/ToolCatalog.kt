@@ -4,24 +4,30 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Merge
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.PrivacyTip
@@ -34,7 +40,7 @@ import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VideoFile
+import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.pdflab.app.R
 
@@ -53,6 +59,7 @@ object ToolIds {
     const val PDF_MERGE = "pdf_merge"
     const val PDF_SPLIT = "pdf_split"
     const val PDF_ORGANIZE = "pdf_organize"
+    const val PDF_MULTI_UP = "pdf_multi_up"
     const val PDF_COMPRESS = "pdf_compress"
     const val PDF_PROTECT = "pdf_protect"
     const val PDF_UNLOCK = "pdf_unlock"
@@ -75,13 +82,19 @@ object ToolIds {
     const val IMG_WATERMARK = "img_watermark"
     const val IMG_COLLAGE = "img_collage"
     const val IMG_OCR = "img_ocr"
+    const val IMAGE_BG_REMOVE = "image_bg_remove"
+    const val IMAGE_STITCH = "image_stitch"
+    const val IMAGE_GRID_SPLIT = "image_grid_split"
+    const val IMAGE_CIRCLE_CROP = "image_circle_crop"
+    const val IMAGE_METADATA = "image_metadata"
 
     const val CONV_TXT_PDF = "conv_txt_pdf"
     const val CONV_MD_PDF = "conv_md_pdf"
     const val CONV_HTML_PDF = "conv_html_pdf"
     const val CONV_TABLE = "conv_table"
-    const val CONV_MEDIA = "conv_media"
-    const val CONV_EXTRACT_AUDIO = "conv_extract_audio"
+    const val CONVERT_IMAGE_TO_ICO = "convert_image_to_ico"
+    const val TEXT_DIFF = "text_diff"
+    const val TEXT_COUNTER = "text_counter"
     const val CONV_ZIP_CREATE = "conv_zip_create"
     const val CONV_ZIP_EXTRACT = "conv_zip_extract"
 
@@ -147,6 +160,19 @@ object ToolCatalog {
             keywords = listOf("reorder", "rotate", "delete", "pages", "organize", "ترتيب", "تدوير", "حذف"),
             icon = Icons.Rounded.Reorder,
             acceptedMimeTypes = listOf("application/pdf")
+        ),
+        ToolDefinition(
+            id = ToolIds.PDF_MULTI_UP,
+            category = ToolCategory.PDF,
+            titleRes = R.string.tool_pdf_multi_up_title,
+            descriptionRes = R.string.tool_pdf_multi_up_desc,
+            keywords = listOf(
+                "multi-up", "nup", "invoice", "imposition", "grid", "sheets", "print", "cut lines", "pdf",
+                "طباعة متعددة", "فواتير", "تجميع", "شبكة"
+            ),
+            icon = Icons.Rounded.Dashboard,
+            acceptedMimeTypes = listOf("application/pdf", "image/*"),
+            supportsMultipleInputs = true
         ),
         ToolDefinition(
             id = ToolIds.PDF_COMPRESS,
@@ -341,6 +367,68 @@ object ToolCatalog {
             icon = Icons.Rounded.TextFields,
             acceptedMimeTypes = listOf("image/*")
         ),
+        // Phase 8: Curated Image Studio tools
+        ToolDefinition(
+            id = ToolIds.IMAGE_BG_REMOVE,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_image_bg_remove_title,
+            descriptionRes = R.string.tool_image_bg_remove_desc,
+            keywords = listOf(
+                "background remover", "remove bg", "cutout", "transparent", "png", "id photo", "passport",
+                "إزالة الخلفية", "تفريغ", "صورة هوية", "جواز"
+            ),
+            icon = Icons.Rounded.AutoAwesome,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMAGE_STITCH,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_image_stitch_title,
+            descriptionRes = R.string.tool_image_stitch_desc,
+            keywords = listOf(
+                "stitch", "join", "vertical", "horizontal", "long screenshot", "strip", "collage",
+                "دمج الصور", "شريط", "طولي", "عرضي"
+            ),
+            icon = Icons.Rounded.ViewStream,
+            acceptedMimeTypes = listOf("image/*"),
+            supportsMultipleInputs = true
+        ),
+        ToolDefinition(
+            id = ToolIds.IMAGE_GRID_SPLIT,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_image_grid_split_title,
+            descriptionRes = R.string.tool_image_grid_split_desc,
+            keywords = listOf(
+                "grid", "split", "carousel", "slice", "tiles", "instagram", "zip",
+                "تقسيم الصورة", "شبكة", "كاروسيل", "شرائح"
+            ),
+            icon = Icons.Rounded.GridOn,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMAGE_CIRCLE_CROP,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_image_circle_crop_title,
+            descriptionRes = R.string.tool_image_circle_crop_desc,
+            keywords = listOf(
+                "profile picture", "avatar", "circle crop", "round", "ring", "border", "png",
+                "قص صورة بروفايل", "صورة شخصية", "دائري"
+            ),
+            icon = Icons.Rounded.AccountCircle,
+            acceptedMimeTypes = listOf("image/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.IMAGE_METADATA,
+            category = ToolCategory.IMAGE,
+            titleRes = R.string.tool_image_metadata_title,
+            descriptionRes = R.string.tool_image_metadata_desc,
+            keywords = listOf(
+                "exif", "metadata", "inspector", "viewer", "gps", "location", "privacy", "strip",
+                "بيانات وصفية", "فحص", "موقع", "خصوصية"
+            ),
+            icon = Icons.Rounded.Info,
+            acceptedMimeTypes = listOf("image/*")
+        ),
         // Phase 4: Conversion tools
         ToolDefinition(
             id = ToolIds.CONV_TXT_PDF,
@@ -384,23 +472,48 @@ object ToolCatalog {
                 "*/*"
             )
         ),
+        // Phase 8: Curated Convert & Text tools
         ToolDefinition(
-            id = ToolIds.CONV_MEDIA,
+            id = ToolIds.CONVERT_IMAGE_TO_ICO,
             category = ToolCategory.CONVERT,
-            titleRes = R.string.tool_conv_media_title,
-            descriptionRes = R.string.tool_conv_media_desc,
-            keywords = listOf("video", "audio", "mp4", "m4a", "aac", "hevc", "media3", "فيديو", "صوت"),
-            icon = Icons.Rounded.VideoFile,
-            acceptedMimeTypes = listOf("video/*", "audio/*")
+            titleRes = R.string.tool_convert_image_to_ico_title,
+            descriptionRes = R.string.tool_convert_image_to_ico_desc,
+            keywords = listOf(
+                "ico", "favicon", "icon", "windows icon", "png to ico", "jpg to ico",
+                "أيقونة", "تحويل إلى ico"
+            ),
+            icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
+            acceptedMimeTypes = listOf("image/*")
         ),
         ToolDefinition(
-            id = ToolIds.CONV_EXTRACT_AUDIO,
+            id = ToolIds.TEXT_DIFF,
             category = ToolCategory.CONVERT,
-            titleRes = R.string.tool_conv_extract_audio_title,
-            descriptionRes = R.string.tool_conv_extract_audio_desc,
-            keywords = listOf("extract audio", "video to audio", "m4a", "aac", "استخراج الصوت"),
-            icon = Icons.Rounded.MusicNote,
-            acceptedMimeTypes = listOf("video/*")
+            titleRes = R.string.tool_text_diff_title,
+            descriptionRes = R.string.tool_text_diff_desc,
+            keywords = listOf(
+                "diff", "compare", "text diff", "changes", "lines", "txt", "pdf",
+                "مقارنة النصوص", "فروق", "تغييرات"
+            ),
+            icon = Icons.AutoMirrored.Rounded.CompareArrows,
+            acceptedMimeTypes = listOf("text/plain", "text/markdown", "application/json", "text/csv", "application/pdf", "*/*")
+        ),
+        ToolDefinition(
+            id = ToolIds.TEXT_COUNTER,
+            category = ToolCategory.CONVERT,
+            titleRes = R.string.tool_text_counter_title,
+            descriptionRes = R.string.tool_text_counter_desc,
+            keywords = listOf(
+                "word count", "character count", "counter", "reading time", "statistics", "docx", "pdf",
+                "عداد الكلمات", "عدد الأحرف", "إحصائيات النص"
+            ),
+            icon = Icons.Rounded.Numbers,
+            acceptedMimeTypes = listOf(
+                "text/plain",
+                "text/markdown",
+                "application/pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "*/*"
+            )
         ),
         ToolDefinition(
             id = ToolIds.CONV_ZIP_CREATE,

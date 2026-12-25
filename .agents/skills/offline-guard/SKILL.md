@@ -23,11 +23,11 @@ PdfLab is designed to run **offline** with zero direct app-level networking, zer
    - Never add `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `AD_ID`, or any ad/analytics/tracker SDK or direct HTTP networking library (`okhttp`, `retrofit`, `ktor-client`, `volley`, `firebase-analytics`, `play-services-ads`).
    - Always run `./gradlew :app:verifyOfflineManifest` before committing. That task inspects both the final merged manifest (`processDebugMainManifest`) and `debugRuntimeClasspath`, failing on any forbidden permission or forbidden ad/analytics/networking library.
 
-2. **Explicit Scoped Exception — Google ML Kit Document Scanner (`exp/mlkit-scanner`)**
-   - `com.google.android.gms:play-services-mlkit-document-scanner` is explicitly permitted ONLY for document scanning UI & on-device boundary/shadow removal.
+2. **Explicit Scoped Exceptions — Google ML Kit On-Device Vision Modules**
+   - `com.google.android.gms:play-services-mlkit-document-scanner` (document scanning UI & boundary/shadow removal) and `com.google.android.gms:play-services-mlkit-subject-segmentation` (on-device foreground subject mask for Background Remover & ID Photo Maker) are explicitly permitted.
    - Google Play Services handles one-time on-device model delivery out-of-process over Binder IPC, so **PdfLab's own merged manifest still contains zero `INTERNET` or `ACCESS_NETWORK_STATE` permissions**.
    - Only ML Kit's minimal Play Services components (`GmsDocumentScanningDelegateActivity`, `MlKitInitProvider`, `MlKitComponentDiscoveryService`, `GoogleApiActivity`, and `com.google.android.gms.version`) are allowed.
-   - `PdfScanScreen` MUST always catch ML Kit unavailability (no Play Services, low RAM, or offline before first-time model download) and fall back cleanly to PdfLab's built-in offline manual CameraX + Photo Picker scanner.
+   - `PdfScanScreen` and `ImageBgRemoveScreen` MUST always catch ML Kit unavailability (no Play Services, low RAM, or offline before first-time model download) gracefully — falling back to built-in CameraX in `PdfScanScreen` and showing a clear bilingual notice in `ImageBgRemoveScreen`.
 
 3. **WebView & Image Loader Safety**
    - Any `WebView` (e.g., HTML/Markdown to PDF) MUST configure:

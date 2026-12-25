@@ -3,12 +3,13 @@ package com.pdflab.app.core
 /**
  * Pure JVM guard utilities shared between runtime checks, Gradle verification, and unit tests.
  *
- * Explicit ML Kit Document Scanner exception (`exp/mlkit-scanner`):
- * `com.google.android.gms:play-services-mlkit-document-scanner` delegates one-time on-device
- * scanner model delivery to Google Play Services over Binder IPC without requiring `INTERNET`
- * or `ACCESS_NETWORK_STATE` in PdfLab's own merged manifest. All ad SDKs, analytics/trackers,
- * legacy external storage permissions, and direct app-level networking libraries remain strictly
- * forbidden.
+ * Explicit on-device ML Kit exceptions:
+ * - `com.google.android.gms:play-services-mlkit-document-scanner`
+ * - `com.google.android.gms:play-services-mlkit-subject-segmentation`
+ * Both delegate one-time on-device model delivery to Google Play Services over Binder IPC without
+ * requiring `INTERNET` or `ACCESS_NETWORK_STATE` in PdfLab's own merged manifest. All ad SDKs,
+ * analytics/trackers, legacy external storage permissions, and direct app-level networking
+ * libraries remain strictly forbidden.
  */
 object OfflineGuard {
     val forbiddenPermissions: List<String> = listOf(
@@ -23,7 +24,7 @@ object OfflineGuard {
 
     /**
      * Minimal Play Services / ML Kit manifest components explicitly permitted for
-     * `play-services-mlkit-document-scanner` one-time on-device model delivery via Play Services.
+     * on-device ML Kit Document Scanner and Subject Segmentation model delivery via Play Services.
      */
     val allowedMlKitManifestComponents: Set<String> = setOf(
         "com.google.mlkit.vision.documentscanner.internal.GmsDocumentScanningDelegateActivity",

@@ -150,9 +150,8 @@ object ShareIntentRouter {
             "csv" -> "text/csv"
             "json" -> "application/json"
             "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             "zip" -> "application/zip"
-            "mp4", "mkv", "webm", "mov", "3gp" -> "video/mp4"
-            "m4a", "mp3", "wav", "ogg", "aac", "flac" -> "audio/mp4"
             else -> null
         }
     }
@@ -190,6 +189,22 @@ object ShareIntentRouter {
                     mime == "application/x-zip-compressed" ||
                     ext == "zip"
                 return if (isZip) 2 else 0
+            }
+
+            ToolIds.TEXT_DIFF -> {
+                val ok = mime in setOf("text/plain", "text/markdown", "application/json", "text/csv", "application/pdf") ||
+                    ext in setOf("txt", "md", "markdown", "json", "csv", "pdf")
+                return if (ok) 2 else 0
+            }
+
+            ToolIds.TEXT_COUNTER -> {
+                val ok = mime in setOf(
+                    "text/plain",
+                    "text/markdown",
+                    "application/pdf",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                ) || ext in setOf("txt", "md", "markdown", "docx", "pdf")
+                return if (ok) 2 else 0
             }
 
             ToolIds.CONV_ZIP_CREATE -> {

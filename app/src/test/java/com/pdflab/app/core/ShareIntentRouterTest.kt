@@ -150,4 +150,55 @@ class ShareIntentRouterTest {
         val imgShare = ShareIntentRouter.parseIntent(imgViewIntent, resolver)!!
         assertFalse(ShareIntentRouter.shouldOpenDirectlyInPdfViewer(imgShare))
     }
+
+    @Test
+    fun phase8ToolsMatchIntendedMimeTypesAndAudioVideoHaveNoSpecificMatches() {
+        // Multi-PDF & Multi-Image include Multi-Up and Image Stitcher
+        val multiImgIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/*"
+            putParcelableArrayListExtra(
+                Intent.EXTRA_STREAM,
+                arrayListOf(
+                    Uri.parse("content://example.provider/img/1.png"),
+                    Uri.parse("content://example.provider/img/2.png")
+                )
+            )
+        }
+        val multiImgTools = ShareIntentRouter.matchingTools(
+            ShareIntentRouter.parseIntent(multiImgIntent, resolver)!!
+        ).map { it.id }
+        assertTrue(ToolIds.PDF_MULTI_UP in multiImgTools)
+        assertTrue(ToolIds.IMAGE_STITCH in multiImgTools)
+
+        // DOCX resolves cleanly and matches Word & Character Counter
+        val docxIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "*/*"
+            putExtra(Intent.EXTRA_STREAM, Uri.parse("content://example.provider/docs/essay.docx"))
+        }
+        val docxShare = ShareIntentRouter.parseIntent(docxIntent, resolver)!!
+        assertEquals(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            docxShare.mimeType
+        )
+        assertTrue(ToolIds.TEXT_COUNTER in ShareIntentRouter.matchingTools(docxShare).map { it.id })
+
+        // Audio / Video shares have ZERO specific media tools (only generic Create ZIP fallback)
+        val videoIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, Uri.parse("content://example.provider/media/clip.mp4"))
+        }
+        val videoTools = ShareIntentRouter.matchingTools(
+            ShareIntentRouter.parseIntent(videoIntent, resolver)!!
+        ).map { it.id }
+        assertEquals(listOf(ToolIds.CONV_ZIP_CREATE), videoTools)
+
+        val audioIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "audio/mpeg"
+            putExtra(Intent.EXTRA_STREAM, Uri.parse("content://example.provider/media/song.mp3"))
+        }
+        val audioTools = ShareIntentRouter.matchingTools(
+            ShareIntentRouter.parseIntent(audioIntent, resolver)!!
+        ).map { it.id }
+        assertEquals(listOf(ToolIds.CONV_ZIP_CREATE), audioTools)
+    }
 }

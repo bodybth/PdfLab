@@ -208,10 +208,6 @@
     <string name="tool_conv_html_pdf_desc">تحويل ملف HTML محلي إلى PDF دون إنترنت</string>
     <string name="tool_conv_table_title">CSV / JSON / XLSX</string>
     <string name="tool_conv_table_desc">تحويل الجداول بين صيغ CSV وJSON وExcel XLSX</string>
-    <string name="tool_conv_media_title">تحويل الصوت والفيديو</string>
-    <string name="tool_conv_media_desc">تحويل الوسائط إلى الصيغ التي تدعمها ترميزات جهازك فقط</string>
-    <string name="tool_conv_extract_audio_title">استخراج الصوت</string>
-    <string name="tool_conv_extract_audio_desc">فصل الصوت عن الفيديو باستخدام Media3</string>
     <string name="tool_conv_zip_create_title">إنشاء ملف ZIP</string>
     <string name="tool_conv_zip_create_desc">ضغط ملف أو أكثر داخل أرشيف ZIP قياسي</string>
     <string name="tool_conv_zip_extract_title">استخراج ملف ZIP</string>
@@ -222,8 +218,6 @@
     <string name="conv_html_offline_note">الصور والروابط الخارجية محجوبة لأن التطبيق يعمل دون إنترنت 100%.</string>
     <string name="conv_target_format">الصيغة المطلوبة</string>
     <string name="conv_csv_delimiter">فاصل CSV</string>
-    <string name="conv_media_supported_formats">صيغ الإخراج المدعومة على جهازك</string>
-    <string name="conv_media_no_codecs">لم يتم العثور على ترميز مدعوم على هذا الجهاز.</string>
     <string name="conv_zip_level">مستوى الضغط</string>
     <string name="conv_zip_store">دون ضغط (الأسرع)</string>
     <string name="conv_zip_balanced">متوازن</string>
@@ -428,4 +422,142 @@
     <string name="pdf_edit_discard_title">تجاهل التعديلات غير المحفوظة؟</string>
     <string name="pdf_edit_discard_message">لديك تعديلات غير محفوظة في جلسة التحرير الحالية. ستُفقد عند المغادرة.</string>
     <string name="pdf_edit_discard_confirm">تجاهل</string>
+
+    <!-- Phase 8: Curated Document, Image & Text Tools -->
+    <string name="tool_pdf_multi_up_title">طباعة متعددة / تجميع فواتير</string>
+    <string name="tool_pdf_multi_up_desc">تجميع صفحات PDF أو الصور في شبكات A4 أو Letter مع خطوط قص</string>
+    <string name="tool_image_bg_remove_title">إزالة الخلفية وصور الهوية</string>
+    <string name="tool_image_bg_remove_desc">إزالة خلفية الصور محليًا إلى PNG شفاف أو صور جواز وهوية</string>
+    <string name="tool_image_stitch_title">دمج الصور طوليًا وعرضيًا</string>
+    <string name="tool_image_stitch_desc">دمج عدة صور في شريط عمودي أو أفقي متناسق الحواف</string>
+    <string name="tool_image_grid_split_title">تقسيم الصور لشبكة وكاروسيل</string>
+    <string name="tool_image_grid_split_desc">تقسيم الصورة إلى شبكة مربعات أو شرائح عرض وحفظها في ZIP</string>
+    <string name="tool_image_circle_crop_title">قص صورة بروفايل</string>
+    <string name="tool_image_circle_crop_desc">قص دائري تفاعلي لصورة الملف الشخصي مع إطار اختياري وخلفية شفافة</string>
+    <string name="tool_image_metadata_title">فاحص ومزيل بيانات EXIF</string>
+    <string name="tool_image_metadata_desc">عرض تفاصيل الكاميرا والموقع الجغرافي وحذف جميع البيانات الوصفية</string>
+    <string name="tool_convert_image_to_ico_title">تحويل صورة إلى أيقونة .ico</string>
+    <string name="tool_convert_image_to_ico_desc">تحويل JPG أو PNG أو WebP إلى ملف أيقونة Windows .ico مفرد أو متعدد المقاسات</string>
+    <string name="tool_text_diff_title">مقارنة النصوص (Diff)</string>
+    <string name="tool_text_diff_desc">مقارنة نصين أو مستندين سطرًا بسطر مع تمييز الإضافات والحذف</string>
+    <string name="tool_text_counter_title">عدّاد الكلمات والأحرف</string>
+    <string name="tool_text_counter_desc">تحليل فوري لعدد الكلمات والأحرف والجمل ووقت القراءة والكلمات الأكثر تكرارًا</string>
+
+    <!-- Shared Phase 8 actions & labels -->
+    <string name="action_paste">لصق</string>
+    <string name="action_import">استيراد</string>
+    <string name="img_pick_from_files">اختيار من الملفات</string>
+    <string name="img_format_label">صيغة الإخراج</string>
+    <string name="scan_compare">الأصلية</string>
+
+    <!-- Multi-Up strings -->
+    <string name="multiup_pick_pdfs_or_images">اختر ملفات PDF أو صور</string>
+    <string name="multiup_pick_photos">اختيار من المعرض</string>
+    <string name="multiup_sheet_preview">معاينة الورقة الأولى</string>
+    <string name="multiup_grid_label">تخطيط الشبكة</string>
+    <string name="multiup_auto_trim">قص الهوامش البيضاء الزائدة تلقائيًا</string>
+    <string name="multiup_cut_lines">خطوط قص متقطعة وعلامات تقاطع</string>
+    <string name="multiup_cell_borders">إطارات خفيفة للخلايا</string>
+    <string name="multiup_status_staging">جارٍ تجهيز الملفات…</string>
+    <string name="multiup_status_composing">جارٍ تجميع أوراق الطباعة…</string>
+    <string name="multiup_summary">تم ترتيب %1$d صفحة في %2$d ورقة (%3$s)</string>
+
+    <!-- Background Remover & ID Photo strings -->
+    <string name="bg_remove_unavailable_notice">وحدة إزالة الخلفية المحلية غير جاهزة بعد. اتصل بالإنترنت لمرة واحدة حتى تُحمّل خدمات Google Play النموذج محليًا، ثم اضغط إعادة المحاولة.</string>
+    <string name="bg_remove_analyzing">جارٍ عزل العنصر الرئيسي…</string>
+    <string name="bg_remove_processing">جارٍ تصدير الصورة…</string>
+    <string name="bg_preview_before">الصورة الأصلية</string>
+    <string name="bg_preview_after">معاينة مباشرة</string>
+    <string name="bg_output_mode_label">وضع الإخراج</string>
+    <string name="bg_mode_transparent">خلفية شفافة (PNG)</string>
+    <string name="bg_mode_id_photo">صورة هوية / جواز</string>
+    <string name="bg_color_label">لون الخلفية</string>
+    <string name="bg_color_white">أبيض ناصع</string>
+    <string name="bg_color_passport_blue">أزرق جواز</string>
+    <string name="bg_color_light_gray">رمادي فاتح</string>
+    <string name="bg_color_red">أحمر</string>
+    <string name="bg_color_black">أسود</string>
+    <string name="bg_custom_hex_label">لون مخصص Hex (مثال: #E8F0FE)</string>
+    <string name="bg_id_crop_label">نسبة قص صورة الهوية</string>
+    <string name="bg_ratio_original">الأصلي</string>
+    <string name="bg_ratio_35x45">35×45 مم</string>
+    <string name="bg_ratio_4x6">4×6 سم</string>
+    <string name="bg_ratio_1x1">1:1</string>
+
+    <!-- Image Stitcher strings -->
+    <string name="stitch_direction_label">اتجاه الدمج</string>
+    <string name="stitch_vertical">شريط عمودي</string>
+    <string name="stitch_horizontal">شريط أفقي</string>
+    <string name="stitch_processing">جارٍ دمج الصور…</string>
+
+    <!-- Grid & Carousel Splitter strings -->
+    <string name="grid_split_preview_title">معاينة التقسيم (%1$d أجزاء)</string>
+    <string name="grid_split_mode_label">وضع التقسيم</string>
+    <string name="grid_split_mode_grid">شبكة</string>
+    <string name="grid_split_mode_carousel">كاروسيل</string>
+    <string name="grid_split_rows_label">الصفوف: %1$d</string>
+    <string name="grid_split_cols_label">الأعمدة: %1$d</string>
+    <string name="grid_split_slides_label">شرائح الكاروسيل</string>
+    <string name="grid_split_slide_count">%1$d شرائح</string>
+    <string name="grid_split_save_individual">حفظ الأجزاء منفردة</string>
+    <string name="grid_split_processing">جارٍ تقسيم الصورة…</string>
+    <string name="grid_split_summary">تم حفظ %1$d جزء داخل أرشيف ZIP • %2$s</string>
+
+    <!-- Profile Picture Circle Crop strings -->
+    <string name="circle_crop_hint">قرّب بإصبعين واسحب لضبط الموضع</string>
+    <string name="circle_crop_reset">إعادة ضبط</string>
+    <string name="circle_crop_border_toggle">إطار دائري</string>
+    <string name="circle_crop_border_thickness">سُمك الإطار (%1$d%%)</string>
+    <string name="circle_border_sage">أخضر هادئ</string>
+    <string name="circle_border_gold">ذهبي</string>
+    <string name="circle_crop_resolution_label">دقة الإخراج</string>
+    <string name="circle_crop_processing">جارٍ إنشاء الصورة الدائرية…</string>
+
+    <!-- EXIF Metadata Inspector strings -->
+    <string name="exif_gps_warning_title">تحذير خصوصية: تم العثور على موقع GPS</string>
+    <string name="exif_gps_warning_desc">تحتوي هذه الصورة على إحداثيات GPS (%1$s). أزل البيانات الوصفية قبل المشاركة لحماية موقعك.</string>
+    <string name="exif_section_dimensions">الأبعاد والصيغة</string>
+    <string name="exif_section_camera">الكاميرا والعدسة</string>
+    <string name="exif_section_datetime">التاريخ والوقت</string>
+    <string name="exif_section_exposure">التعريض وISO</string>
+    <string name="exif_no_tags_clean">لم يتم العثور على بيانات كاميرا أو موقع GPS في هذه الصورة.</string>
+    <string name="exif_strip_all_action">إزالة جميع البيانات الوصفية (تنظيف الخصوصية)</string>
+    <string name="exif_stripping_status">جارٍ إنشاء نسخة نظيفة دون بيانات وصفية…</string>
+    <string name="exif_stripped_summary">نسخة نظيفة • %1$d × %2$d بكسل • %3$s</string>
+
+    <!-- Image to ICO strings -->
+    <string name="ico_preview_title">معاينة الأيقونة المربعة</string>
+    <string name="ico_scale_mode_label">طريقة الضبط</string>
+    <string name="ico_scale_fit">احتواء كامل (مع حواف)</string>
+    <string name="ico_scale_crop">قص من المنتصف</string>
+    <string name="ico_sizes_label">مقاسات الأيقونة</string>
+    <string name="ico_size_multi_bundle">حزمة متعددة (16–256 بكسل)</string>
+    <string name="ico_encoding_status">جارٍ ترميز أيقونة Windows .ico…</string>
+    <string name="ico_summary">المقاسات: %1$s بكسل • %2$s</string>
+
+    <!-- Text Diff strings -->
+    <string name="diff_original_label">النص الأصلي</string>
+    <string name="diff_original_hint">الصق النص الأصلي أو استورد .txt أو .md أو .json أو .csv أو .pdf…</string>
+    <string name="diff_modified_label">النص المعدّل</string>
+    <string name="diff_modified_hint">الصق النص المعدّل أو استورد ملفًا للمقارنة…</string>
+    <string name="diff_ignore_whitespace">تجاهل المسافات</string>
+    <string name="diff_case_insensitive">تجاهل حالة الأحرف</string>
+    <string name="diff_swap_cd">تبديل النص الأصلي والمعدّل</string>
+    <string name="diff_result_title">نتيجة المقارنة</string>
+    <string name="diff_copy_action">نسخ الفروق</string>
+    <string name="diff_export_txt">تصدير .txt</string>
+
+    <!-- Word & Character Counter strings -->
+    <string name="counter_input_label">النص للتحليل</string>
+    <string name="counter_input_hint">اكتب أو الصق أو استورد .txt أو .md أو .docx أو .pdf…</string>
+    <string name="counter_words">الكلمات</string>
+    <string name="counter_chars_spaces">الأحرف (بالمسافات)</string>
+    <string name="counter_chars_no_spaces">الأحرف (دون مسافات)</string>
+    <string name="counter_sentences">الجمل</string>
+    <string name="counter_paragraphs">الفقرات</string>
+    <string name="counter_lines">الأسطر</string>
+    <string name="counter_reading_time">وقت القراءة</string>
+    <string name="counter_speaking_time">وقت التحدث</string>
+    <string name="counter_top_words">أكثر الكلمات تكرارًا</string>
+    <string name="counter_copy_stats">نسخ الإحصائيات</string>
 </resources>

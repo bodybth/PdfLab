@@ -98,11 +98,9 @@ dependencies {
     implementation(libs.commonmark)
     implementation(libs.commonmark.tables)
     implementation(libs.commons.csv)
-    implementation(libs.androidx.media3.common)
-    implementation(libs.androidx.media3.transformer)
-    implementation(libs.androidx.media3.effect)
     implementation(libs.zxing.core)
     implementation(libs.mlkit.document.scanner)
+    implementation(libs.mlkit.subject.segmentation)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -122,8 +120,9 @@ val forbiddenPermissions = listOf(
 )
 
 // Ad SDKs, analytics/trackers, and direct app-level networking libraries are strictly forbidden.
-// Exception: play-services-mlkit-document-scanner delegates one-time model delivery to Google Play
-// Services via IPC without adding INTERNET/ACCESS_NETWORK_STATE to PdfLab's merged manifest.
+// Exception: play-services-mlkit-document-scanner and play-services-mlkit-subject-segmentation
+// delegate one-time model delivery to Google Play Services via IPC without adding
+// INTERNET/ACCESS_NETWORK_STATE to PdfLab's merged manifest.
 val forbiddenDependencyPrefixes = listOf(
     "com.google.android.gms:play-services-ads",
     "com.google.android.gms:play-services-measurement",

@@ -42,11 +42,20 @@ import com.pdflab.app.feature.catalog.ToolDefinition
 import com.pdflab.app.feature.catalog.ToolIds
 import com.pdflab.app.feature.category.CategoryScreen
 import com.pdflab.app.feature.convert.ConvertToolScreen
+import com.pdflab.app.feature.convert.ImageToIcoScreen
+import com.pdflab.app.feature.convert.TextCounterScreen
+import com.pdflab.app.feature.convert.TextDiffScreen
 import com.pdflab.app.feature.home.HomeScreen
 import com.pdflab.app.feature.home.HomeViewModel
 import com.pdflab.app.feature.home.ToolRowCard
+import com.pdflab.app.feature.image.ImageBgRemoveScreen
+import com.pdflab.app.feature.image.ImageCircleCropScreen
+import com.pdflab.app.feature.image.ImageGridSplitScreen
+import com.pdflab.app.feature.image.ImageMetadataScreen
+import com.pdflab.app.feature.image.ImageStitchScreen
 import com.pdflab.app.feature.image.ImageToolScreen
 import com.pdflab.app.feature.pdf.PdfEditScreen
+import com.pdflab.app.feature.pdf.PdfMultiUpScreen
 import com.pdflab.app.feature.pdf.PdfOrganizeScreen
 import com.pdflab.app.feature.pdf.PdfScanScreen
 import com.pdflab.app.feature.pdf.PdfSignScreen
@@ -176,7 +185,71 @@ fun PdfLabNavHost(container: AppContainer) {
                     onBack = onBack
                 )
 
+                tool.id == ToolIds.IMAGE_BG_REMOVE -> ImageBgRemoveScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
+                tool.id == ToolIds.IMAGE_STITCH -> ImageStitchScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
+                tool.id == ToolIds.IMAGE_GRID_SPLIT -> ImageGridSplitScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
+                tool.id == ToolIds.IMAGE_CIRCLE_CROP -> ImageCircleCropScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
+                tool.id == ToolIds.IMAGE_METADATA -> ImageMetadataScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
                 tool.category == ToolCategory.IMAGE -> ImageToolScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
+                tool.id == ToolIds.CONVERT_IMAGE_TO_ICO -> ImageToIcoScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
+                tool.id == ToolIds.TEXT_DIFF -> TextDiffScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack
+                )
+
+                tool.id == ToolIds.TEXT_COUNTER -> TextCounterScreen(
                     tool = tool,
                     container = container,
                     isFavorite = isFav,
@@ -194,6 +267,15 @@ fun PdfLabNavHost(container: AppContainer) {
                 )
 
                 tool.id == ToolIds.PDF_EDIT -> PdfEditScreen(
+                    tool = tool,
+                    container = container,
+                    isFavorite = isFav,
+                    onToggleFavorite = toggleFav,
+                    onBack = onBack,
+                    onOpenPdfInViewer = openResultPdf
+                )
+
+                tool.id == ToolIds.PDF_MULTI_UP -> PdfMultiUpScreen(
                     tool = tool,
                     container = container,
                     isFavorite = isFav,

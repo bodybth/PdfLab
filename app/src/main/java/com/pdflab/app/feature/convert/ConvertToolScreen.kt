@@ -45,7 +45,6 @@ import com.pdflab.app.core.LongJobResult
 import com.pdflab.app.core.WorkWorkspace
 import com.pdflab.app.engine.convert.DocumentPdfOptions
 import com.pdflab.app.engine.convert.DocumentToPdfEngine
-import com.pdflab.app.engine.convert.MediaConvertEngine
 import com.pdflab.app.engine.convert.TableFormat
 import com.pdflab.app.engine.convert.TabularConvertEngine
 import com.pdflab.app.engine.convert.ZipCompressionLevel
@@ -92,19 +91,6 @@ fun ConvertToolScreen(
     // Tabular options
     var targetTableFormat by remember { mutableStateOf(TableFormat.JSON) }
     var csvDelimiter by remember { mutableStateOf(',') }
-
-    // Media3 options (strictly device-supported encoders only)
-    val audioOnly = tool.id == ToolIds.CONV_EXTRACT_AUDIO
-    val supportedMediaPresets = remember(tool.id) {
-        if (tool.id == ToolIds.CONV_MEDIA || tool.id == ToolIds.CONV_EXTRACT_AUDIO) {
-            MediaConvertEngine.supportedPresets(audioOnly = audioOnly)
-        } else {
-            emptyList()
-        }
-    }
-    var selectedMediaPreset by remember(supportedMediaPresets) {
-        mutableStateOf(supportedMediaPresets.firstOrNull())
-    }
 
     // ZIP options
     var zipLevel by remember { mutableStateOf(ZipCompressionLevel.BALANCED) }
@@ -179,28 +165,6 @@ fun ConvertToolScreen(
         if (selected.isEmpty()) return
         val resolver = context.contentResolver
         val workspace = container.workspace
-
-        if (tool.id == ToolIds.CONV_MEDIA || tool.id == ToolIds.CONV_EXTRACT_AUDIO) {
-            val preset = selectedMediaPreset ?: return
-            vm.runDirect(jobPrefix = tool.id) { jobDir, onProgress ->
-                val outName = "converted.${preset.extension}"
-                val outFile = File(jobDir, outName)
-                MediaConvertEngine.transcode(
-                    context = context,
-                    inputUri = selected.first().uri,
-                    preset = preset,
-                    removeVideo = audioOnly,
-                    outputFile = outFile
-                ) { p -> onProgress(p, "Converting media (${preset.label})…") }
-                ToolOutput(
-                    file = outFile,
-                    displayName = outName,
-                    mimeType = preset.outputMimeType,
-                    summary = "${preset.label} • ${WorkWorkspace.formatBytes(outFile.length())}"
-                )
-            }
-            return
-        }
 
         if (tool.id == ToolIds.CONV_ZIP_EXTRACT) {
             vm.runDirect(jobPrefix = tool.id) { jobDir, onProgress ->
@@ -433,33 +397,6 @@ fun ConvertToolScreen(
                     }
                 }
 
-                ToolIds.CONV_MEDIA, ToolIds.CONV_EXTRACT_AUDIO -> {
-                    CalmCard {
-                        Text(
-                            text = stringResource(R.string.conv_media_supported_formats),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        if (supportedMediaPresets.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.conv_media_no_codecs),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        } else {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                supportedMediaPresets.forEach { preset ->
-                                    FilterChip(
-                                        selected = selectedMediaPreset?.id == preset.id,
-                                        onClick = { selectedMediaPreset = preset },
-                                        label = { Text(preset.label) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 ToolIds.CONV_ZIP_CREATE -> {
                     CalmCard {
                         Text(stringResource(R.string.conv_zip_level), style = MaterialTheme.typography.labelLarge)
@@ -540,16 +477,9 @@ fun ConvertToolScreen(
                 }
             }
 
-            val canRun = when (tool.id) {
-                ToolIds.CONV_MEDIA, ToolIds.CONV_EXTRACT_AUDIO ->
-                    pickedFiles.isNotEmpty() && selectedMediaPreset != null
-
-                else -> pickedFiles.isNotEmpty()
-            }
-
             Button(
                 onClick = ::runTool,
-                enabled = canRun,
+                enabled = pickedFiles.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.action_run))

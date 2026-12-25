@@ -49,9 +49,10 @@ class OfflineGuardTest {
     }
 
     @Test
-    fun dependencyGuardAllowsMlKitScannerAndBlocksAdsAnalyticsAndHttpClients() {
+    fun dependencyGuardAllowsMlKitModulesAndBlocksAdsAnalyticsAndHttpClients() {
         val allowed = listOf(
             "com.google.android.gms:play-services-mlkit-document-scanner:16.0.0",
+            "com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1",
             "com.tom-roush:pdfbox-android:2.0.27.0",
             "cz.adaptech.tesseract4android:tesseract4android:4.9.0"
         )

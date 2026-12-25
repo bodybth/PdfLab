@@ -616,4 +616,81 @@ class PdfVisualAndScanEngineTest {
             assertTrue(extracted.contains("Card Side 3"))
         }
     }
+
+    @Test
+    fun multiUpImpositionComputesGeometryAutoTrimsAndComposesMixedSources() = runTest {
+        // Pure geometry & sheet count assertions
+        assertEquals(2, PdfMultiUpEngine.computeSheetCount(5, MultiUpGrid.G2X2))
+        assertEquals(1, PdfMultiUpEngine.computeSheetCount(6, MultiUpGrid.G2X3))
+        assertEquals(2, PdfMultiUpEngine.computeSheetCount(10, MultiUpGrid.G3X3))
+
+        val cells = PdfMultiUpEngine.computeCellRects(
+            pageWidth = PDRectangle.A4.width,
+            pageHeight = PDRectangle.A4.height,
+            grid = MultiUpGrid.G2X2,
+            marginPt = 24f,
+            gutterPt = 12f
+        )
+        assertEquals(4, cells.size)
+        // Top-left cell sits inside margin and non-overlapping with top-right cell
+        assertEquals(24f, cells[0].left, 0.01f)
+        assertEquals(24f, cells[0].top, 0.01f)
+        assertTrue(cells[1].left > cells[0].right)
+        assertTrue(cells[2].top > cells[0].bottom)
+
+        // Auto-trim excessive white margins
+        val padded = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888).apply {
+            val c = Canvas(this)
+            c.drawColor(Color.WHITE)
+            c.drawRect(120f, 140f, 280f, 260f, Paint().apply { color = Color.BLACK })
+        }
+        val trimmed = PdfMultiUpEngine.trimExcessWhiteMargins(padded)
+        assertTrue("Expected trimmed width (${trimmed.width}) < 220", trimmed.width < 220)
+        assertTrue("Expected trimmed height (${trimmed.height}) < 180", trimmed.height < 180)
+        if (trimmed !== padded) trimmed.recycle()
+        padded.recycle()
+
+        // Mixed sources: 3-page PDF + 2 images = 5 pages -> 2 A4 sheets in 2x2 grid
+        val samplePdf = createBlankPdf("invoices.pdf", pageCount = 3)
+        val img1 = File(tempFolder.root, "receipt1.png")
+        val img2 = File(tempFolder.root, "receipt2.png")
+        listOf(img1 to Color.rgb(30, 80, 140), img2 to Color.rgb(40, 120, 70)).forEach { (f, col) ->
+            Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888).apply {
+                val c = Canvas(this)
+                c.drawColor(Color.WHITE)
+                c.drawRect(40f, 40f, 260f, 360f, Paint().apply { color = col })
+                f.outputStream().use { compress(Bitmap.CompressFormat.PNG, 100, it) }
+                recycle()
+            }
+        }
+
+        val sources = listOf(
+            MultiUpSource(samplePdf, isImage = false),
+            MultiUpSource(img1, isImage = true),
+            MultiUpSource(img2, isImage = true)
+        )
+        val opts = MultiUpOptions(
+            pageSize = PdfPageSize.A4,
+            grid = MultiUpGrid.G2X2,
+            autoTrimWhiteMargins = true,
+            drawCutLines = true,
+            drawCellBorders = true
+        )
+
+        val preview = PdfMultiUpEngine.renderSheetOnePreview(sources, opts, previewWidthPx = 400)
+        assertNotNull(preview)
+        assertEquals(400, preview!!.width)
+        preview.recycle()
+
+        val outPdf = File(tempFolder.root, "multiup_out.pdf")
+        val result = PdfMultiUpEngine.composeMultiUpPdf(sources, opts, outPdf)
+        assertEquals(5, result.sourcePageCount)
+        assertEquals(2, result.outputSheetCount)
+        PDDocument.load(outPdf).use { doc ->
+            assertEquals(2, doc.numberOfPages)
+            assertEquals(PDRectangle.A4.width, doc.getPage(0).mediaBox.width, 1f)
+            assertEquals(4, doc.getPage(0).resources.xObjectNames.count())
+            assertEquals(1, doc.getPage(1).resources.xObjectNames.count())
+        }
+    }
 }

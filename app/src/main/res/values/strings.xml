@@ -208,10 +208,6 @@
     <string name="tool_conv_html_pdf_desc">Convert local self-contained HTML into a clean PDF offline</string>
     <string name="tool_conv_table_title">CSV / JSON / XLSX</string>
     <string name="tool_conv_table_desc">Convert tabular data between CSV, JSON, and Excel XLSX</string>
-    <string name="tool_conv_media_title">Audio &amp; video convert</string>
-    <string name="tool_conv_media_desc">Transcode media into formats supported by your device codecs</string>
-    <string name="tool_conv_extract_audio_title">Extract audio</string>
-    <string name="tool_conv_extract_audio_desc">Strip video track and export clean audio using Media3</string>
     <string name="tool_conv_zip_create_title">Create ZIP</string>
     <string name="tool_conv_zip_create_desc">Bundle one or more files into a standard ZIP archive</string>
     <string name="tool_conv_zip_extract_title">Extract ZIP</string>
@@ -222,8 +218,6 @@
     <string name="conv_html_offline_note">External web images and remote CSS are blocked (100% offline).</string>
     <string name="conv_target_format">Target format</string>
     <string name="conv_csv_delimiter">CSV delimiter</string>
-    <string name="conv_media_supported_formats">Device-supported output formats</string>
-    <string name="conv_media_no_codecs">No compatible hardware/software encoder found on this device.</string>
     <string name="conv_zip_level">Compression level</string>
     <string name="conv_zip_store">Store (fastest)</string>
     <string name="conv_zip_balanced">Balanced</string>
@@ -428,4 +422,142 @@
     <string name="pdf_edit_discard_title">Discard unsaved changes?</string>
     <string name="pdf_edit_discard_message">You have unsaved edits in this PDF session. Leaving now will discard them.</string>
     <string name="pdf_edit_discard_confirm">Discard</string>
+
+    <!-- Phase 8: Curated Document, Image & Text Tools -->
+    <string name="tool_pdf_multi_up_title">Multi-Up / Invoice Imposition</string>
+    <string name="tool_pdf_multi_up_desc">Compose multiple PDF pages or images onto A4 or Letter grids with cut lines</string>
+    <string name="tool_image_bg_remove_title">Background Remover &amp; ID Photo</string>
+    <string name="tool_image_bg_remove_desc">Remove backgrounds on-device into transparent PNGs or ID/passport photos</string>
+    <string name="tool_image_stitch_title">Image Stitcher</string>
+    <string name="tool_image_stitch_desc">Join multiple photos seamlessly into one vertical or horizontal strip</string>
+    <string name="tool_image_grid_split_title">Grid &amp; Carousel Splitter</string>
+    <string name="tool_image_grid_split_desc">Split a photo into custom grid tiles or swipeable carousel slides as a ZIP</string>
+    <string name="tool_image_circle_crop_title">Profile Picture Crop</string>
+    <string name="tool_image_circle_crop_desc">Interactive circular avatar cropper with optional ring border and PNG output</string>
+    <string name="tool_image_metadata_title">EXIF &amp; Metadata Inspector</string>
+    <string name="tool_image_metadata_desc">Inspect camera, exposure, and GPS location tags or strip all metadata safely</string>
+    <string name="tool_convert_image_to_ico_title">Image to .ico Converter</string>
+    <string name="tool_convert_image_to_ico_desc">Convert JPG, PNG, or WebP into single or multi-size Windows .ico files</string>
+    <string name="tool_text_diff_title">Text Diff Checker</string>
+    <string name="tool_text_diff_desc">Compare two texts or documents line by line with highlighted changes</string>
+    <string name="tool_text_counter_title">Word &amp; Character Counter</string>
+    <string name="tool_text_counter_desc">Live count of words, characters, sentences, reading time, and top terms</string>
+
+    <!-- Shared Phase 8 actions & labels -->
+    <string name="action_paste">Paste</string>
+    <string name="action_import">Import</string>
+    <string name="img_pick_from_files">Choose from files</string>
+    <string name="img_format_label">Output format</string>
+    <string name="scan_compare">Original</string>
+
+    <!-- Multi-Up strings -->
+    <string name="multiup_pick_pdfs_or_images">Choose PDFs or images</string>
+    <string name="multiup_pick_photos">Choose from gallery</string>
+    <string name="multiup_sheet_preview">Sheet 1 preview</string>
+    <string name="multiup_grid_label">Grid layout</string>
+    <string name="multiup_auto_trim">Auto-trim excess white margins</string>
+    <string name="multiup_cut_lines">Dashed &amp; cross cut lines</string>
+    <string name="multiup_cell_borders">Subtle cell borders</string>
+    <string name="multiup_status_staging">Preparing input files…</string>
+    <string name="multiup_status_composing">Composing Multi-Up sheets…</string>
+    <string name="multiup_summary">%1$d page(s) arranged onto %2$d sheet(s) (%3$s)</string>
+
+    <!-- Background Remover & ID Photo strings -->
+    <string name="bg_remove_unavailable_notice">On-device background removal module is not ready yet. Connect briefly once so Google Play Services can provision the on-device model, then tap Try again.</string>
+    <string name="bg_remove_analyzing">Detecting foreground subject…</string>
+    <string name="bg_remove_processing">Exporting cutout image…</string>
+    <string name="bg_preview_before">Original photo</string>
+    <string name="bg_preview_after">Live preview</string>
+    <string name="bg_output_mode_label">Output mode</string>
+    <string name="bg_mode_transparent">Transparent Cutout (PNG)</string>
+    <string name="bg_mode_id_photo">ID / Passport Photo</string>
+    <string name="bg_color_label">Background color</string>
+    <string name="bg_color_white">Pure White</string>
+    <string name="bg_color_passport_blue">Passport Blue</string>
+    <string name="bg_color_light_gray">Light Gray</string>
+    <string name="bg_color_red">Red</string>
+    <string name="bg_color_black">Black</string>
+    <string name="bg_custom_hex_label">Custom color hex (e.g. #E8F0FE)</string>
+    <string name="bg_id_crop_label">ID photo aspect ratio</string>
+    <string name="bg_ratio_original">Original</string>
+    <string name="bg_ratio_35x45">35×45 mm</string>
+    <string name="bg_ratio_4x6">4×6 cm</string>
+    <string name="bg_ratio_1x1">1:1</string>
+
+    <!-- Image Stitcher strings -->
+    <string name="stitch_direction_label">Stitch direction</string>
+    <string name="stitch_vertical">Vertical strip</string>
+    <string name="stitch_horizontal">Horizontal strip</string>
+    <string name="stitch_processing">Stitching images…</string>
+
+    <!-- Grid & Carousel Splitter strings -->
+    <string name="grid_split_preview_title">Cut preview (%1$d slices)</string>
+    <string name="grid_split_mode_label">Split mode</string>
+    <string name="grid_split_mode_grid">Grid</string>
+    <string name="grid_split_mode_carousel">Carousel</string>
+    <string name="grid_split_rows_label">Rows: %1$d</string>
+    <string name="grid_split_cols_label">Columns: %1$d</string>
+    <string name="grid_split_slides_label">Carousel slides</string>
+    <string name="grid_split_slide_count">%1$d slides</string>
+    <string name="grid_split_save_individual">Save individual slices</string>
+    <string name="grid_split_processing">Splitting image into tiles…</string>
+    <string name="grid_split_summary">%1$d slices packaged in ZIP • %2$s</string>
+
+    <!-- Profile Picture Circle Crop strings -->
+    <string name="circle_crop_hint">Pinch to zoom and drag to position</string>
+    <string name="circle_crop_reset">Reset</string>
+    <string name="circle_crop_border_toggle">Circular border ring</string>
+    <string name="circle_crop_border_thickness">Border thickness (%1$d%%)</string>
+    <string name="circle_border_sage">Sage</string>
+    <string name="circle_border_gold">Gold</string>
+    <string name="circle_crop_resolution_label">Output resolution</string>
+    <string name="circle_crop_processing">Rendering circular PNG…</string>
+
+    <!-- EXIF Metadata Inspector strings -->
+    <string name="exif_gps_warning_title">Privacy Warning: GPS Location Found</string>
+    <string name="exif_gps_warning_desc">This photo embeds GPS coordinates (%1$s). Strip metadata before sharing to protect your location.</string>
+    <string name="exif_section_dimensions">Dimensions &amp; Format</string>
+    <string name="exif_section_camera">Camera &amp; Lens</string>
+    <string name="exif_section_datetime">Date &amp; Time</string>
+    <string name="exif_section_exposure">Exposure &amp; ISO</string>
+    <string name="exif_no_tags_clean">No EXIF camera or GPS tags were detected in this image.</string>
+    <string name="exif_strip_all_action">Strip All Metadata (Privacy Clean)</string>
+    <string name="exif_stripping_status">Creating clean metadata-free copy…</string>
+    <string name="exif_stripped_summary">Clean copy • %1$d × %2$d px • %3$s</string>
+
+    <!-- Image to ICO strings -->
+    <string name="ico_preview_title">Square icon preview</string>
+    <string name="ico_scale_mode_label">Aspect framing</string>
+    <string name="ico_scale_fit">Center fit (pad)</string>
+    <string name="ico_scale_crop">Center crop</string>
+    <string name="ico_sizes_label">Icon sizes</string>
+    <string name="ico_size_multi_bundle">Multi-size (16–256 px)</string>
+    <string name="ico_encoding_status">Encoding Windows .ico…</string>
+    <string name="ico_summary">Sizes: %1$s px • %2$s</string>
+
+    <!-- Text Diff strings -->
+    <string name="diff_original_label">Original text</string>
+    <string name="diff_original_hint">Paste original text or import .txt, .md, .json, .csv, or .pdf…</string>
+    <string name="diff_modified_label">Modified text</string>
+    <string name="diff_modified_hint">Paste modified text or import a file to compare…</string>
+    <string name="diff_ignore_whitespace">Ignore whitespace</string>
+    <string name="diff_case_insensitive">Case-insensitive</string>
+    <string name="diff_swap_cd">Swap original and modified</string>
+    <string name="diff_result_title">Diff output</string>
+    <string name="diff_copy_action">Copy diff</string>
+    <string name="diff_export_txt">Export .txt</string>
+
+    <!-- Word & Character Counter strings -->
+    <string name="counter_input_label">Text to analyze</string>
+    <string name="counter_input_hint">Type, paste, or import .txt, .md, .docx, or .pdf…</string>
+    <string name="counter_words">Words</string>
+    <string name="counter_chars_spaces">Chars (with spaces)</string>
+    <string name="counter_chars_no_spaces">Chars (no spaces)</string>
+    <string name="counter_sentences">Sentences</string>
+    <string name="counter_paragraphs">Paragraphs</string>
+    <string name="counter_lines">Lines</string>
+    <string name="counter_reading_time">Reading time</string>
+    <string name="counter_speaking_time">Speaking time</string>
+    <string name="counter_top_words">Top frequent words</string>
+    <string name="counter_copy_stats">Copy stats</string>
 </resources>

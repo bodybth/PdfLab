@@ -1,7 +1,6 @@
 package com.pdflab.app.engine.convert
 
 import android.content.Context
-import androidx.media3.common.MimeTypes
 import androidx.test.core.app.ApplicationProvider
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -109,19 +108,6 @@ class ConversionEnginesTest {
         assertEquals(listOf("name", "city", "score"), finalTable.headers)
         assertEquals("عمر", finalTable.rows[1][0])
         assertEquals("91.5", finalTable.rows[1][2])
-    }
-
-    @Test
-    fun mediaPresetsFilterStrictlyToDeviceSupportedEncoders() {
-        val encoders = setOf(MimeTypes.VIDEO_H264, MimeTypes.AUDIO_AAC)
-        val allSupported = MediaConvertEngine.supportedPresets(audioOnly = false, availableEncoderMimes = encoders)
-        val audioOnly = MediaConvertEngine.supportedPresets(audioOnly = true, availableEncoderMimes = encoders)
-
-        assertTrue(allSupported.any { it.id == "mp4_h264" })
-        assertTrue(allSupported.any { it.id == "m4a_aac" })
-        assertFalse(allSupported.any { it.id == "mp4_hevc" })
-        assertFalse(allSupported.any { it.id == "m4a_opus" })
-        assertEquals(listOf("m4a_aac"), audioOnly.map { it.id })
     }
 
     @Test
